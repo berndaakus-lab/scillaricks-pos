@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { History, PackagePlus, Search, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useSession } from '@/components/session-context'
+import { Thumb } from '@/components/product-image'
 import { Badge, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, useToast } from '@/components/ui'
 import { api, errorText, fmtDateTime, useApi } from '@/lib/client'
 import { ghs } from '@/lib/money'
@@ -73,6 +74,7 @@ export default function InventoryPage() {
                 const s = stateOf(r)
                 return (
                   <li key={r.id} className="flex items-center gap-3 px-4 py-3">
+                    <Thumb src={r.product.image} name={r.product.name} size={44} />
                     <div className="min-w-0 flex-1">
                       <p className="text-[15px] font-semibold leading-snug">{r.product.name}</p>
                       <p className="text-[13px] text-ink-400"><span className="font-semibold text-ink-600">{r.size_label}</span> · {[r.product.brand, ghs(r.price), r.sku].filter(Boolean).join(' · ')}</p>
@@ -277,7 +279,7 @@ function ReceiveModal({ open, rows, onClose, onDone }: { open: boolean; rows: In
               <li key={r.id}>
                 <button onClick={() => { setLines(l => [...l, { variant_id: r.id, label: label(r), qty: '', cost: r.cost != null && r.cost > 0 ? String(r.cost) : '' }]); setFind('') }}
                   className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-paper">
-                  <span className="text-[14.5px] font-medium">{label(r)}</span><span className="text-[13px] text-ink-400">{r.on_hand} now</span>
+                  <span className="flex items-center gap-3"><Thumb src={r.product.image} name={r.product.name} size={36} /><span className="text-[14.5px] font-medium">{label(r)}</span></span><span className="text-[13px] text-ink-400">{r.on_hand} now</span>
                 </button>
               </li>
             ))}

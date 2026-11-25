@@ -5,6 +5,7 @@ import { db, must, rpc } from '@/lib/supabase-admin'
 import { can } from '@/lib/permissions'
 import { uuid } from '@/lib/sales'
 import { variantFields } from '@/lib/schemas'
+import { imageUrl } from '@/lib/images'
 import type { AdminProduct } from '@/lib/types'
 
 const newVariant = z.object({
@@ -25,12 +26,13 @@ const newProduct = z.object({
 // Everything the Products screen needs. Costs are only sent to people allowed to see profit.
 export const GET = route('products', async ({ user }) => {
   const rows = must(await db().from('products')
-    .select('id, name, brand, gender, description, category_id, is_active, publish_online, variants:product_variants(id, size_label, sku, barcode, price, cost, on_hand, low_level, track_stock, is_active, sort_order)')
-    .order('name').limit(2000)) as unknown as AdminProduct[]
+    .select('id, name, brand, gender, description, category_id, is_active, publish_online, image_path, variants:product_variants(id, size_label, sku, barcode, price, cost, on_hand, low_level, track_stock, is_active, sort_order)')
+    .order('name').limit(2000)) as unknown as (Omit<AdminProduct, 'image'> & { image_path: string | null })[]
 
   const showCost = can(user, 'profit')
-  const products = rows.map(p => ({
+  const products = rows.map(({ image_path, ...p }) => ({
     ...p,
+    image: imageUrl(image_path, true),
     variants: p.variants
       .sort((a, b) => a.sort_order - b.sort_order || a.price - b.price)
       .map(v => ({ ...v, cost: showCost ? v.cost : null })),

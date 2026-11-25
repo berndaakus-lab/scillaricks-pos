@@ -86,7 +86,7 @@ export function errorResponse(err: unknown) {
   }
   if (/Could not find the function|schema cache|does not exist/i.test(msg)) {
     console.error('[pos] database not migrated:', msg)
-    return json({ message: 'The database is missing tables or functions. Run supabase/migrations 001, 002 and 003 in order.', code: 'DB_NOT_MIGRATED' }, 500)
+    return json({ message: 'The database is missing tables or functions. Run every file in supabase/migrations in order (001 to 004).', code: 'DB_NOT_MIGRATED' }, 500)
   }
 
   // Never leak internals (table names, SQL) to the browser. Details stay in the server log.

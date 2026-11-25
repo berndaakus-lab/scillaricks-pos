@@ -3,7 +3,9 @@ import { useMemo, useState } from 'react'
 import { Archive, ArchiveRestore, Plus, Search, Trash2 } from 'lucide-react'
 import { useSession } from '@/components/session-context'
 import { Badge, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, useToast } from '@/components/ui'
+import { PhotoPicker, Thumb } from '@/components/product-image'
 import { api, errorText, useApi } from '@/lib/client'
+import { uploadProductImage } from '@/lib/image-client'
 import { ghs } from '@/lib/money'
 import type { AdminProduct, AdminVariant, Category } from '@/lib/types'
 
@@ -47,7 +49,8 @@ export default function ProductsPage() {
             <ul className="divide-y divide-line">
               {list.map(p => (
                 <li key={p.id}>
-                  <button onClick={() => setEditing(p)} className="flex w-full items-center gap-4 px-4 py-4 text-left hover:bg-paper">
+                  <button onClick={() => setEditing(p)} className="flex w-full items-center gap-4 px-4 py-3.5 text-left hover:bg-paper">
+                    <Thumb src={p.image} name={p.name} size={56} />
                     <div className="min-w-0 flex-1">
                       {p.brand && <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-700">{p.brand}</p>}
                       <p className="truncate font-display text-[22px] font-semibold leading-tight">{p.name}</p>
@@ -97,12 +100,16 @@ function ProductEditor({ product, categories, reloadCategories, onClose, onSaved
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [adding, setAdding] = useState<NewSize | null>(null)
+  const [photo, setPhoto] = useState<File | null>(null)      // chosen for a new product, uploaded after it is created
+  const [preview, setPreview] = useState<string | null>(null)
+  const [imgUrl, setImgUrl] = useState<string | null>(null)   // saved photo of the product being edited
+  const [imgBusy, setImgBusy] = useState(false)
 
   // reset the form whenever a different product is opened
   const key = isNew ? 'new' : p?.id ?? ''
   const [lastKey, setLastKey] = useState('')
   if (key !== lastKey) {
-    setLastKey(key); setErr(null); setNewCat(''); setAdding(null)
+    setLastKey(key); setErr(null); setNewCat(''); setAdding(null); setPhoto(null); setPreview(null); setImgUrl(p?.image ?? null)
     setName(p?.name ?? ''); setBrand(p?.brand ?? ''); setCategoryId(p?.category_id ?? ''); setGender(p?.gender ?? '')
     setDescription(p?.description ?? ''); setSizes([blankSize('100ml')])
   }
@@ -126,14 +133,34 @@ function ProductEditor({ product, categories, reloadCategories, onClose, onSaved
     try {
       const details = { name, brand: brand || null, gender: gender || null, category_id: categoryId || null, description: description || null }
       if (isNew) {
-        await api('/api/products', { body: { ...details, variants: sizes.map(sizeBody) } })
-        toast('Product added.', 'ok')
+        const created = await api<{ id: string }>('/api/products', { body: { ...details, variants: sizes.map(sizeBody) } })
+        if (photo) {
+          try { await uploadProductImage(created.id, photo); toast('Product added with its photo.', 'ok') }
+          catch (e) { toast(`Product added, but the photo was not saved: ${errorText(e)} Open the product to add it again.`, 'bad') }
+        } else toast('Product added.', 'ok')
       } else if (p) {
         await api(`/api/products/${p.id}`, { method: 'PATCH', body: details })
         toast('Saved.', 'ok')
       }
       onSaved()
     } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
+  }
+
+  async function pickPhoto(file: File) {
+    setErr(null)
+    if (isNew) { setPhoto(file); setPreview(URL.createObjectURL(file)); return }
+    if (!p) return
+    setImgBusy(true)
+    try { setImgUrl(await uploadProductImage(p.id, file)); toast('Photo saved.', 'ok'); onChanged() }
+    catch (e) { setErr(errorText(e)) } finally { setImgBusy(false) }
+  }
+
+  async function removePhoto() {
+    if (isNew) { setPhoto(null); setPreview(null); return }
+    if (!p) return
+    setImgBusy(true)
+    try { await api(`/api/products/${p.id}/image`, { method: 'DELETE' }); setImgUrl(null); toast('Photo removed.', 'ok'); onChanged() }
+    catch (e) { setErr(errorText(e)) } finally { setImgBusy(false) }
   }
 
   async function setActive(active: boolean) {
@@ -161,6 +188,7 @@ function ProductEditor({ product, categories, reloadCategories, onClose, onSaved
           <button onClick={save} disabled={busy || !canSave} className="btn-primary flex-1">{busy ? <Spinner /> : isNew ? 'Add product' : 'Save details'}</button>
         </div>
       }>
+      <div className="mb-5"><PhotoPicker src={isNew ? preview : imgUrl} name={name} busy={imgBusy} onPick={pickPhoto} onRemove={removePhoto} /></div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Perfume name"><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sauvage Eau de Parfum" autoFocus={isNew} /></Field>
         <Field label="Brand"><input className="input" value={brand} onChange={e => setBrand(e.target.value)} placeholder="e.g. Dior" /></Field>

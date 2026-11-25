@@ -31,6 +31,7 @@ export type CatalogProduct = {
   brand: string | null
   gender: 'women' | 'men' | 'unisex' | null
   category_id: string | null
+  image: string | null   // 360 px photo URL
   variants: CatalogVariant[]
 }
 
@@ -102,7 +103,7 @@ export type InventoryRow = {
   on_hand: number
   low_level: number
   track_stock: boolean
-  product: { id: string; name: string; brand: string | null; category_id: string | null }
+  product: { id: string; name: string; brand: string | null; category_id: string | null; image: string | null }
 }
 
 export type Movement = {
@@ -138,6 +139,7 @@ export type AdminProduct = {
   category_id: string | null
   is_active: boolean
   publish_online: boolean
+  image: string | null
   variants: AdminVariant[]
 }
 

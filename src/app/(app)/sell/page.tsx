@@ -4,13 +4,14 @@ import Link from 'next/link'
 import { Minus, Plus, Search, ShoppingBag, Trash2, X, Banknote, Smartphone, UserRound, Percent } from 'lucide-react'
 import { useSession } from '@/components/session-context'
 import { CashModal, MomoModal, SaleComplete, type SalePayload } from '@/components/pay-modals'
+import { Thumb } from '@/components/product-image'
 import { Empty, ErrorBox, Modal, Spinner, useToast } from '@/components/ui'
 import { useApi } from '@/lib/client'
 import { ghs, ghsShort, round2 } from '@/lib/money'
 import { normalizePhone } from '@/lib/phone'
 import type { CatalogProduct, CatalogVariant, Category, Receipt } from '@/lib/types'
 
-type Line = { variant_id: string; qty: number; product: string; brand: string | null; size: string; price: number; max: number }
+type Line = { variant_id: string; qty: number; image: string | null; product: string; brand: string | null; size: string; price: number; max: number }
 
 export default function SellPage() {
   const { shop, can } = useSession()
@@ -51,7 +52,7 @@ export default function SellPage() {
     if ((existing?.qty ?? 0) + 1 > max) { toast(`Only ${max} of ${p.name} ${v.size_label} in stock.`, 'bad'); return }
     setCart(c => existing
       ? c.map(l => l.variant_id === v.id ? { ...l, qty: l.qty + 1 } : l)
-      : [...c, { variant_id: v.id, qty: 1, product: p.name, brand: p.brand, size: v.size_label, price: v.price, max }])
+      : [...c, { variant_id: v.id, qty: 1, image: p.image, product: p.name, brand: p.brand, size: v.size_label, price: v.price, max }])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart, toast, allowNeg])
 
@@ -185,8 +186,13 @@ function ProductTile({ product: p, cart, limitFor, onAdd }: {
 }) {
   return (
     <article className="card flex flex-col p-4 transition hover:border-line-strong">
-      {p.brand && <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-700">{p.brand}</p>}
-      <h3 className="mt-0.5 font-display text-[22px] font-semibold leading-[1.08]">{p.name}</h3>
+      <div className="flex items-start gap-3">
+        <Thumb src={p.image} name={p.name} size={64} />
+        <div className="min-w-0 pt-0.5">
+          {p.brand && <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-700">{p.brand}</p>}
+          <h3 className="mt-0.5 font-display text-[22px] font-semibold leading-[1.08]">{p.name}</h3>
+        </div>
+      </div>
       <div className="mt-3.5 flex flex-wrap gap-2">
         {p.variants.map(v => {
           const inCart = cart.find(l => l.variant_id === v.id)?.qty ?? 0
@@ -250,6 +256,7 @@ function CartPanel(p: CartProps) {
           <ul className="divide-y divide-line">
             {p.cart.map(l => (
               <li key={l.variant_id} className="flex items-center gap-3 px-5 py-3.5">
+                <Thumb src={l.image} name={l.product} size={44} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[15px] font-semibold leading-tight">{l.product}</p>
                   <p className="text-[13px] text-ink-400">{l.brand ? `${l.brand} · ` : ''}{l.size} · {ghs(l.price)}</p>

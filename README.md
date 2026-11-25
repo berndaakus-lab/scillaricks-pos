@@ -14,7 +14,8 @@ idempotent sales, Paystack Mobile Money, 80 mm receipts.
    1. `supabase/migrations/001_schema.sql` — tables
    2. `supabase/migrations/002_functions.sql` — sales, stock, PIN and report logic
    3. `supabase/migrations/003_security.sql` — locks every table to the server only
-   4. *(optional)* `supabase/seed.sql` — starter categories and three sample perfumes
+   4. `supabase/migrations/004_product_images.sql` — photo column and the `product-images` storage bucket
+   5. *(optional)* `supabase/seed.sql` — starter categories and three sample perfumes
 3. Copy `.env.example` to `.env.local` and fill it in (Project settings → API for the URL and the **service_role** key).
 
 ```powershell
@@ -72,9 +73,18 @@ receiving adds (and updates the weighted-average cost), counts/damage/returns/co
 "Running low" and "Sold out" show on the till tiles, the Stock page, the badge on the Stock tab and the Reports page.
 The till refuses to sell more than is in stock unless you turn that off in Settings (handy while you are still typing in your opening stock).
 
+## Product photos
+
+Add a photo when creating a product (**Products → Add product**) or later by opening the product. On a tablet the picker offers the camera or the gallery.
+Photos show on the till tiles and cart, the Stock page, the stock-receiving search and the Products list; products without one show a monogram.
+
+- The browser shrinks the picture (about 200 KB), then the server re-checks it: only real images are accepted, it is rotated upright, location/EXIF data is removed, and two WebP copies are stored (900 px and 360 px).
+- Files live in the **public-read** bucket `product-images` at `<product id>/<random>.webp` (thumbnail: `<random>_t.webp`). Only the server can upload, replace or delete.
+- `products.image_path` holds the path; the website can build URLs as `<SUPABASE_URL>/storage/v1/object/public/product-images/<image_path>`.
+
 ## For the website later
 
-The catalogue is already `product → size variants` with `slug` and `publish_online`, `customers` is shared, and `sales.channel` can be `web`.
+The catalogue is already `product → size variants` with photos (`image_path`), `slug` and `publish_online`, `customers` is shared, and `sales.channel` can be `web`.
 The site should get its own narrow API or SQL views; do not open the POS tables to `anon`.
 
 ## Project map
