@@ -74,6 +74,21 @@ export function errorResponse(err: unknown) {
     return json({ message: hit?.[1] ?? 'That already exists.', code: 'DUPLICATE' }, 409)
   }
 
+  // Setup problems the owner can fix themselves. These messages name only environment variables
+  // and migration files, never values or SQL.
+  if (msg.startsWith('Missing or invalid environment variables')) {
+    console.error('[pos] config:', msg)
+    return json({ message: `The server is not set up yet. ${msg}`, code: 'NOT_CONFIGURED' }, 500)
+  }
+  if (/fetch failed|Invalid API key|JWT|Invalid.*key|ENOTFOUND|ECONNREFUSED/i.test(msg)) {
+    console.error('[pos] database connection:', msg)
+    return json({ message: 'Cannot reach the database. Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the hosting settings.', code: 'DB_CONNECTION' }, 500)
+  }
+  if (/Could not find the function|schema cache|does not exist/i.test(msg)) {
+    console.error('[pos] database not migrated:', msg)
+    return json({ message: 'The database is missing tables or functions. Run supabase/migrations 001, 002 and 003 in order.', code: 'DB_NOT_MIGRATED' }, 500)
+  }
+
   // Never leak internals (table names, SQL) to the browser. Details stay in the server log.
   console.error('[pos] unexpected error:', msg)
   return json({ message: 'Something went wrong on our side. Please try again.', code: 'SERVER_ERROR' }, 500)
