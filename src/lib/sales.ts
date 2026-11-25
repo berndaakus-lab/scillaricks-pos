@@ -1,0 +1,79 @@
+import 'server-only'
+import { z } from 'zod'
+import { db, must } from './supabase-admin'
+import { ApiError } from './errors'
+import { normalizePhone } from './phone'
+import { can } from './permissions'
+import type { SessionUser } from './session'
+import type { Receipt, SaleDetail, ShopInfo } from './types'
+
+export const SALE_SELECT = `
+  id, receipt_no, status, subtotal, discount, total, note, created_at, paid_at, voided_at, void_reason, cashier_id,
+  items:sale_items(id, product_name, brand, size_label, qty, unit_price, line_total),
+  payments(id, method, amount, tendered, change_given, status, reference, momo_phone, created_at),
+  customer:customers(name, phone),
+  cashier:staff!cashier_id(name)
+`
+
+type RawSale = SaleDetail & { cashier_id: string | null }
+
+export async function loadSale(id: string): Promise<RawSale | null> {
+  const { data, error } = await db().from('sales').select(SALE_SELECT).eq('id', id).maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  const sale = data as unknown as RawSale
+  sale.items.sort((a, b) => a.product_name.localeCompare(b.product_name))
+  return sale
+}
+
+/** Load a sale for this user, or throw 404. Cashiers only ever see their own. */
+export async function loadSaleFor(user: SessionUser, id: string): Promise<RawSale> {
+  const sale = await loadSale(id)
+  if (!sale || (!can(user, 'sales:all') && sale.cashier_id !== user.id)) {
+    throw new ApiError(404, 'Sale not found.', 'NOT_FOUND')
+  }
+  return sale
+}
+
+export async function getShop(): Promise<ShopInfo> {
+  const data = must(await db()
+    .from('settings')
+    .select('shop_name, address, phone, receipt_footer, allow_negative_stock, idle_lock_minutes')
+    .single())
+  return data as ShopInfo
+}
+
+export async function toReceipt(sale: RawSale): Promise<Receipt> {
+  const { cashier_id: _omit, ...rest } = sale
+  return { ...rest, shop: await getShop() }
+}
+
+// ── request pieces shared by the cash and MoMo routes ────────────────────
+
+export const uuid = z.string().uuid()
+
+export const cartSchema = z.array(z.object({
+  variant_id: uuid,
+  qty: z.number().int().min(1).max(999),
+})).min(1, 'The cart is empty.').max(100)
+
+export const customerSchema = z.object({
+  phone: z.string().max(20).optional(),
+  name: z.string().trim().max(80).optional(),
+  opt_in: z.boolean().default(false),
+}).optional()
+
+/** Returns the customer args for create_sale, or throws a 400 on a bad phone. */
+export function customerArgs(c: z.infer<typeof customerSchema>, fallbackPhone?: string) {
+  const raw = c?.phone?.trim() || fallbackPhone
+  if (!raw) return { phone: null, name: null, opt_in: false }
+  const phone = normalizePhone(raw)
+  if (!phone) throw new ApiError(400, 'Enter a valid 10-digit phone number.', 'INVALID_PHONE')
+  return { phone, name: c?.name || null, opt_in: !!c?.opt_in }
+}
+
+export function assertCanDiscount(user: SessionUser, discount: number) {
+  if (discount > 0 && !can(user, 'discount')) {
+    throw new ApiError(403, 'Only a manager or the owner can give a discount.', 'FORBIDDEN')
+  }
+}

@@ -1,0 +1,22 @@
+import { z } from 'zod'
+import { readJson, route } from '@/lib/api'
+import { json } from '@/lib/errors'
+import { db, must } from '@/lib/supabase-admin'
+import { getShop } from '@/lib/sales'
+
+export const GET = route(null, async () => json({ shop: await getShop() }))
+
+const patch = z.object({
+  shop_name: z.string().trim().min(1).max(80),
+  address: z.string().trim().max(160).nullable().transform(v => v || null),
+  phone: z.string().trim().max(30).nullable().transform(v => v || null),
+  receipt_footer: z.string().trim().max(160),
+  allow_negative_stock: z.boolean(),
+  idle_lock_minutes: z.number().int().min(1).max(120),
+}).partial()
+
+export const PATCH = route('settings', async ({ req }) => {
+  const b = await readJson(req, patch)
+  must(await db().from('settings').update({ ...b, updated_at: new Date().toISOString() }).eq('id', true).select('id').single())
+  return json({ shop: await getShop() })
+})

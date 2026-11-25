@@ -1,0 +1,169 @@
+'use client'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { BarChart3, Banknote, Boxes, ClipboardList, Lock, Settings, ShoppingBag, Sparkles, Users, KeyRound, type LucideIcon } from 'lucide-react'
+import { SessionCtx } from './session-context'
+import { Field, Modal, Spinner, useToast } from './ui'
+import { api, errorText } from '@/lib/client'
+import { can, ROLE_LABEL, type Perm } from '@/lib/permissions'
+import type { ShopInfo, User } from '@/lib/types'
+
+type Item = { href: string; label: string; icon: LucideIcon; perm: Perm }
+
+const NAV: Item[] = [
+  { href: '/sell', label: 'Sell', icon: ShoppingBag, perm: 'sell' },
+  { href: '/sales', label: 'Sales', icon: ClipboardList, perm: 'sell' },
+  { href: '/inventory', label: 'Stock', icon: Boxes, perm: 'inventory' },
+  { href: '/products', label: 'Products', icon: Sparkles, perm: 'products' },
+  { href: '/dashboard', label: 'Reports', icon: BarChart3, perm: 'reports' },
+  { href: '/drawer', label: 'Drawer', icon: Banknote, perm: 'sell' },
+  { href: '/staff', label: 'Staff', icon: Users, perm: 'staff' },
+  { href: '/settings', label: 'Settings', icon: Settings, perm: 'settings' },
+]
+
+export function AppShell({ user, shop, children }: { user: User; shop: ShopInfo; children: ReactNode }) {
+  const path = usePathname()
+  const items = NAV.filter(i => can(user, i.perm))
+  const [menu, setMenu] = useState(false)
+  const [lowCount, setLowCount] = useState(0)
+
+  // Auto-lock: after a few quiet minutes the till signs out, so a tablet left on the counter is safe.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const lock = async () => {
+      await api('/api/auth/logout', { method: 'POST', body: {} }).catch(() => {})
+      window.location.href = '/login?locked=1'
+    }
+    const reset = () => { clearTimeout(timer); timer = setTimeout(lock, shop.idle_lock_minutes * 60_000) }
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const
+    events.forEach(e => window.addEventListener(e, reset, { passive: true }))
+    reset()
+    return () => { clearTimeout(timer); events.forEach(e => window.removeEventListener(e, reset)) }
+  }, [shop.idle_lock_minutes])
+
+  // Low-stock badge on the Stock tab, refreshed every two minutes (as the owner works).
+  const loadLow = useCallback(async () => {
+    try { const r = await api<{ low: unknown[] }>('/api/reports/low-stock'); setLowCount(r.low.length) } catch { /* badge is optional */ }
+  }, [])
+  useEffect(() => {
+    loadLow()
+    const t = setInterval(loadLow, 120_000)
+    return () => clearInterval(t)
+  }, [loadLow, path])
+
+  return (
+    <SessionCtx.Provider value={{ user, shop }}>
+      <div className="min-h-dvh md:pl-[92px]">
+        {/* Side rail on tablets and laptops */}
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-[92px] flex-col items-center bg-ink-950 py-4 md:flex">
+          <Link href="/sell" aria-label="Scillarick's POS" className="mb-3 block">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/mark.png" alt="" width={56} height={56} className="h-14 w-14" />
+          </Link>
+          <nav className="flex w-full flex-1 flex-col gap-1 overflow-y-auto px-2" aria-label="Main">
+            {items.map(i => <RailLink key={i.href} item={i} active={path.startsWith(i.href)} badge={i.href === '/inventory' ? lowCount : 0} />)}
+          </nav>
+          <button onClick={() => setMenu(true)} aria-label="Account"
+            className="mt-2 flex w-[76px] flex-col items-center gap-1 rounded-xl py-2 text-ink-300 hover:bg-ink-800 hover:text-ivory">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-gold/20 text-[15px] font-semibold text-gold-300">{user.name.slice(0, 1).toUpperCase()}</span>
+            <span className="max-w-full truncate text-[11px]">{user.name.split(' ')[0]}</span>
+          </button>
+        </aside>
+
+        {/* Top bar on phones */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-ink-950 px-4 pt-[env(safe-area-inset-top)] md:hidden">
+          <div className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/mark.png" alt="" width={36} height={36} className="h-9 w-9" />
+            <span className="font-display text-[20px] font-semibold text-gold-300">Scillarick&apos;s</span>
+          </div>
+          <button onClick={() => setMenu(true)} aria-label="Account" className="grid h-9 w-9 place-items-center rounded-full bg-gold/20 text-[15px] font-semibold text-gold-300">
+            {user.name.slice(0, 1).toUpperCase()}
+          </button>
+        </header>
+
+        <main className="px-4 pb-24 pt-5 md:px-7 md:pb-8 md:pt-7">{children}</main>
+
+        {/* Bottom tabs on phones */}
+        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 no-scrollbar flex overflow-x-auto bg-ink-950 pb-[env(safe-area-inset-bottom)] md:hidden">
+          {items.map(i => {
+            const active = path.startsWith(i.href)
+            return (
+              <Link key={i.href} href={i.href} className={`relative flex min-w-[68px] flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] ${active ? 'text-gold-300' : 'text-ink-300'}`}>
+                <i.icon size={21} strokeWidth={1.8} />
+                {i.label}
+                {i.href === '/inventory' && lowCount > 0 && <span className="absolute right-3 top-1.5 h-2.5 w-2.5 rounded-full bg-warn" />}
+              </Link>
+            )
+          })}
+        </nav>
+      </div>
+
+      <AccountModal open={menu} onClose={() => setMenu(false)} user={user} shop={shop} />
+    </SessionCtx.Provider>
+  )
+}
+
+function RailLink({ item, active, badge }: { item: Item; active: boolean; badge: number }) {
+  return (
+    <Link href={item.href} aria-current={active ? 'page' : undefined}
+      className={`relative flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-[11.5px] font-medium transition
+        ${active ? 'bg-ink-800 text-gold-300' : 'text-ink-300 hover:bg-ink-900 hover:text-ivory'}`}>
+      {active && <span className="absolute left-[-8px] top-3 h-7 w-[3px] rounded-r bg-gold" />}
+      <item.icon size={22} strokeWidth={1.7} />
+      {item.label}
+      {badge > 0 && (
+        <span className="absolute right-2 top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-warn px-1 text-[10.5px] font-bold text-white">{badge > 99 ? '99+' : badge}</span>
+      )}
+    </Link>
+  )
+}
+
+function AccountModal({ open, onClose, user, shop }: { open: boolean; onClose: () => void; user: User; shop: ShopInfo }) {
+  const toast = useToast()
+  const [mode, setMode] = useState<'menu' | 'pin'>('menu')
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  useEffect(() => { if (!open) { setMode('menu'); setCurrent(''); setNext(''); setErr(null) } }, [open])
+
+  async function signOut() {
+    await api('/api/auth/logout', { method: 'POST', body: {} }).catch(() => {})
+    window.location.href = '/login'
+  }
+
+  async function changePin(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr(null)
+    try {
+      await api('/api/auth/pin', { body: { current, next } })
+      toast('PIN changed.', 'ok'); onClose()
+    } catch (x) { setErr(errorText(x)) } finally { setBusy(false) }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title={mode === 'menu' ? user.name : 'Change my PIN'}>
+      {mode === 'menu' ? (
+        <div className="space-y-2">
+          <p className="mb-4 text-[14px] text-ink-400">{ROLE_LABEL[user.role]} · {shop.shop_name}</p>
+          <button onClick={() => setMode('pin')} className="btn-quiet w-full justify-start"><KeyRound size={18} /> Change my PIN</button>
+          <button onClick={signOut} className="btn-primary w-full justify-start"><Lock size={18} /> Lock &amp; sign out</button>
+        </div>
+      ) : (
+        <form onSubmit={changePin} className="space-y-4" autoComplete="off">
+          <Field label="Current PIN"><input className="input" type="password" inputMode="numeric" maxLength={8} value={current} onChange={e => setCurrent(e.target.value.replace(/\D/g, ''))} /></Field>
+          <Field label="New PIN" hint={user.role === 'cashier' ? '4–8 digits. Avoid 0000 or 1234.' : '6–8 digits. Avoid 123456 or repeated digits.'}>
+            <input className="input" type="password" inputMode="numeric" maxLength={8} value={next} onChange={e => setNext(e.target.value.replace(/\D/g, ''))} />
+          </Field>
+          {err && <p role="alert" className="text-[14px] font-medium text-bad">{err}</p>}
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setMode('menu')} className="btn-quiet flex-1">Back</button>
+            <button disabled={busy || current.length < 4 || next.length < 4} className="btn-primary flex-1">{busy ? <Spinner /> : 'Save PIN'}</button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  )
+}

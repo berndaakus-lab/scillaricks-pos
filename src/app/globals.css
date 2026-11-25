@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+    /* lining figures: the display serif defaults to old-style numerals, which read badly for money */
+    font-variant-numeric: lining-nums tabular-nums;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* A till is used with fingers: no accidental text selection or double-tap zoom on controls. */
+  button, [role='button'], a { touch-action: manipulation; }
+  button { @apply select-none; }
+  input, select, textarea { font: inherit; }
+  :focus-visible { @apply outline-none ring-2 ring-gold ring-offset-2 ring-offset-paper; }
+  ::selection { background: #EBD48A; }
+}
+
+@layer components {
+  .label { @apply mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-500; }
+  .input {
+    @apply h-12 w-full rounded-xl border border-line-strong bg-ivory px-3.5 text-[16px] text-ink
+           placeholder:text-ink-300 transition-colors focus:border-gold focus:outline-none focus:ring-2 focus:ring-gold/30;
+  }
+  .input[disabled] { @apply bg-paper-2 text-ink-400; }
+  .btn {
+    @apply inline-flex h-12 items-center justify-center gap-2 rounded-xl px-5 text-[15px] font-semibold
+           transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100;
+  }
+  .btn-primary { @apply btn bg-ink text-ivory hover:bg-ink-700; }
+  .btn-gold    { @apply btn bg-gold text-ink-950 hover:bg-gold-400; }
+  .btn-quiet   { @apply btn border border-line-strong bg-ivory text-ink hover:bg-paper-2; }
+  .btn-danger  { @apply btn bg-bad text-white hover:bg-[#9a2f25]; }
+  .btn-sm      { @apply h-10 rounded-lg px-3.5 text-[14px]; }
+  .card        { @apply rounded-2xl border border-line bg-ivory; }
+  .chip {
+    @apply inline-flex h-10 items-center rounded-full border border-line-strong bg-ivory px-4 text-[14px] font-medium
+           text-ink-600 transition hover:border-ink-400 data-[on=true]:border-ink data-[on=true]:bg-ink data-[on=true]:text-ivory;
+  }
+  .th { @apply px-4 py-2.5 text-left text-[11.5px] font-semibold uppercase tracking-[0.08em] text-ink-400; }
+  .td { @apply px-4 py-3 text-[14.5px]; }
+}
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Slim scrollbars where a mouse is used. */
+@media (hover: hover) {
+  .scroll-slim::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scroll-slim::-webkit-scrollbar-thumb { background: #CFC3A5; border-radius: 8px; }
+}
+
+/* ───────── Receipt printing: 80 mm thermal paper ─────────
+   The slip lives in #print-root. On screen it is hidden; when printing, everything
+   else is hidden and the slip fills the page. */
+#print-root { display: none; }
+
+@media print {
+  @page { size: 80mm auto; margin: 0; }
+  html, body { background: #fff !important; }
+  body > *:not(#print-root) { display: none !important; }
+  #print-root { display: block !important; }
+  .slip {
+    width: 72mm; margin: 0 auto; padding: 4mm 0 6mm;
+    color: #000; font: 12px/1.35 ui-monospace, 'Courier New', monospace;
+    page-break-after: always;
+  }
+  .slip * { color: #000 !important; }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pulse-ring { 0% { transform: scale(.9); opacity: .7; } 100% { transform: scale(1.5); opacity: 0; } }
+.anim-rise { animation: rise .22s cubic-bezier(.2,.8,.2,1) both; }
+.anim-fade { animation: fade .18s ease both; }
+@media (prefers-reduced-motion: reduce) { .anim-rise, .anim-fade { animation: none; } }

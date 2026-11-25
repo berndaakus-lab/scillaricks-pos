@@ -1,0 +1,188 @@
+// Shapes shared by the API routes and the screens. Numbers are cedis / counts.
+import type { Role } from './permissions'
+
+export type User = { id: string; name: string; username: string; role: Role }
+
+export type ShopInfo = {
+  shop_name: string
+  address: string | null
+  phone: string | null
+  receipt_footer: string
+  allow_negative_stock: boolean
+  idle_lock_minutes: number
+}
+
+export type Category = { id: string; name: string }
+
+export type CatalogVariant = {
+  id: string
+  size_label: string
+  price: number
+  on_hand: number
+  low_level: number
+  track_stock: boolean
+  barcode: string | null
+  sku: string | null
+}
+
+export type CatalogProduct = {
+  id: string
+  name: string
+  brand: string | null
+  gender: 'women' | 'men' | 'unisex' | null
+  category_id: string | null
+  variants: CatalogVariant[]
+}
+
+export type SaleStatus = 'pending_payment' | 'paid' | 'voided' | 'cancelled'
+
+export type SaleItem = {
+  id: string
+  product_name: string
+  brand: string | null
+  size_label: string
+  qty: number
+  unit_price: number
+  line_total: number
+}
+
+export type Payment = {
+  id: string
+  method: 'cash' | 'momo'
+  amount: number
+  tendered: number | null
+  change_given: number | null
+  status: 'pending' | 'success' | 'failed'
+  reference: string | null
+  momo_phone: string | null
+  created_at: string
+}
+
+export type SaleDetail = {
+  id: string
+  receipt_no: string | null
+  status: SaleStatus
+  subtotal: number
+  discount: number
+  total: number
+  note: string | null
+  created_at: string
+  paid_at: string | null
+  voided_at: string | null
+  void_reason: string | null
+  items: SaleItem[]
+  payments: Payment[]
+  customer: { name: string | null; phone: string } | null
+  cashier: { name: string } | null
+}
+
+/** A sale plus the shop's details: everything needed to print or send a receipt. */
+export type Receipt = SaleDetail & { shop: ShopInfo }
+
+export type SaleRow = {
+  id: string
+  receipt_no: string | null
+  status: SaleStatus
+  total: number
+  created_at: string
+  paid_at: string | null
+  cashier: { name: string } | null
+  customer: { name: string | null; phone: string } | null
+  payments: { method: 'cash' | 'momo'; status: string }[]
+  items: { qty: number }[]
+}
+
+export type InventoryRow = {
+  id: string
+  size_label: string
+  sku: string | null
+  barcode: string | null
+  price: number
+  cost: number | null
+  on_hand: number
+  low_level: number
+  track_stock: boolean
+  product: { id: string; name: string; brand: string | null; category_id: string | null }
+}
+
+export type Movement = {
+  id: string
+  qty: number
+  kind: string
+  balance_after: number | null
+  note: string | null
+  at: string
+  staff: { name: string } | null
+}
+
+export type AdminVariant = {
+  id: string
+  size_label: string
+  sku: string | null
+  barcode: string | null
+  price: number
+  cost: number | null
+  on_hand: number
+  low_level: number
+  track_stock: boolean
+  is_active: boolean
+  sort_order: number
+}
+
+export type AdminProduct = {
+  id: string
+  name: string
+  brand: string | null
+  gender: 'women' | 'men' | 'unisex' | null
+  description: string | null
+  category_id: string | null
+  is_active: boolean
+  publish_online: boolean
+  variants: AdminVariant[]
+}
+
+export type Supplier = { id: string; name: string; phone: string | null }
+
+export type StaffRow = {
+  id: string
+  name: string
+  username: string
+  role: Role
+  is_active: boolean
+  locked_until: string | null
+  last_login_at: string | null
+}
+
+export type ShiftState = {
+  shift: { id: string; opened_at: string; opening_float: number } | null
+  cash_sales: number
+  expected_cash: number
+  last_closed: { closed_at: string; counted_cash: number; expected_cash: number; variance: number } | null
+}
+
+export type Report = {
+  from: string
+  to: string
+  sales_count: number
+  gross: number
+  discounts: number
+  units: number
+  cogs?: number
+  profit?: number
+  voids: { count: number; total: number }
+  by_method: { method: 'cash' | 'momo'; amount: number; count: number }[]
+  by_day: { date: string; total: number; count: number }[]
+  top_items: { name: string; size: string; qty: number; amount: number }[]
+  by_cashier: { name: string; count: number; total: number }[]
+  stock: { low: number; out: number; units: number; value_at_cost?: number }
+}
+
+export type LowStockRow = {
+  variant_id: string
+  product_name: string
+  brand: string | null
+  size_label: string
+  on_hand: number
+  low_level: number
+  is_out: boolean
+}
