@@ -37,7 +37,7 @@
   .btn-sm      { @apply h-10 rounded-lg px-3.5 text-[14px]; }
   .card        { @apply rounded-2xl border border-line bg-ivory; }
   .chip {
-    @apply inline-flex h-10 items-center rounded-full border border-line-strong bg-ivory px-4 text-[14px] font-medium
+    @apply inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full border border-line-strong bg-ivory px-4 text-[14px] font-medium
            text-ink-600 transition hover:border-ink-400 data-[on=true]:border-ink data-[on=true]:bg-ink data-[on=true]:text-ivory;
   }
   .th { @apply px-4 py-2.5 text-left text-[11.5px] font-semibold uppercase tracking-[0.08em] text-ink-400; }

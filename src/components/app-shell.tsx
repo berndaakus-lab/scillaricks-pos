@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { BarChart3, Banknote, Boxes, ClipboardList, Lock, Settings, ShoppingBag, Sparkles, Users, KeyRound, type LucideIcon } from 'lucide-react'
+import { BarChart3, Banknote, Ellipsis, Boxes, ClipboardList, Lock, Settings, ShoppingBag, Sparkles, Users, KeyRound, type LucideIcon } from 'lucide-react'
 import { SessionCtx } from './session-context'
 import { Field, Modal, Spinner, useToast } from './ui'
 import { api, errorText } from '@/lib/client'
@@ -15,8 +15,8 @@ const NAV: Item[] = [
   { href: '/sell', label: 'Sell', icon: ShoppingBag, perm: 'sell' },
   { href: '/sales', label: 'Sales', icon: ClipboardList, perm: 'sell' },
   { href: '/inventory', label: 'Stock', icon: Boxes, perm: 'inventory' },
-  { href: '/products', label: 'Products', icon: Sparkles, perm: 'products' },
   { href: '/dashboard', label: 'Reports', icon: BarChart3, perm: 'reports' },
+  { href: '/products', label: 'Products', icon: Sparkles, perm: 'products' },
   { href: '/drawer', label: 'Drawer', icon: Banknote, perm: 'sell' },
   { href: '/staff', label: 'Staff', icon: Users, perm: 'staff' },
   { href: '/settings', label: 'Settings', icon: Settings, perm: 'settings' },
@@ -26,6 +26,10 @@ export function AppShell({ user, shop, children }: { user: User; shop: ShopInfo;
   const path = usePathname()
   const items = NAV.filter(i => can(user, i.perm))
   const [menu, setMenu] = useState(false)
+  const [more, setMore] = useState(false)
+  // Phones: up to 5 tabs fit; with more, show the first 4 and put the rest under "More".
+  const tabs = items.length <= 5 ? items : items.slice(0, 4)
+  const overflow = items.length <= 5 ? [] : items.slice(4)
   const [lowCount, setLowCount] = useState(0)
 
   // Auto-lock: after a few quiet minutes the till signs out, so a tablet left on the counter is safe.
@@ -86,18 +90,38 @@ export function AppShell({ user, shop, children }: { user: User; shop: ShopInfo;
         <main className="px-4 pb-24 pt-5 md:px-7 md:pb-8 md:pt-7">{children}</main>
 
         {/* Bottom tabs on phones */}
-        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 no-scrollbar flex overflow-x-auto bg-ink-950 pb-[env(safe-area-inset-bottom)] md:hidden">
-          {items.map(i => {
+        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex bg-ink-950 pb-[env(safe-area-inset-bottom)] md:hidden">
+          {tabs.map(i => {
             const active = path.startsWith(i.href)
             return (
-              <Link key={i.href} href={i.href} className={`relative flex min-w-[68px] flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] ${active ? 'text-gold-300' : 'text-ink-300'}`}>
+              <Link key={i.href} href={i.href} aria-current={active ? 'page' : undefined}
+                className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] ${active ? 'text-gold-300' : 'text-ink-300'}`}>
                 <i.icon size={21} strokeWidth={1.8} />
                 {i.label}
-                {i.href === '/inventory' && lowCount > 0 && <span className="absolute right-3 top-1.5 h-2.5 w-2.5 rounded-full bg-warn" />}
+                {i.href === '/inventory' && lowCount > 0 && <span className="absolute right-[22%] top-1.5 h-2.5 w-2.5 rounded-full bg-warn" />}
               </Link>
             )
           })}
+          {overflow.length > 0 && (
+            <button onClick={() => setMore(true)} aria-label="More"
+              className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] ${overflow.some(i => path.startsWith(i.href)) ? 'text-gold-300' : 'text-ink-300'}`}>
+              <Ellipsis size={21} strokeWidth={1.8} />
+              More
+            </button>
+          )}
         </nav>
+
+        <Modal open={more} onClose={() => setMore(false)} title="More">
+          <div className="grid grid-cols-2 gap-3">
+            {overflow.map(i => (
+              <Link key={i.href} href={i.href} onClick={() => setMore(false)}
+                className={`flex flex-col items-start gap-3 rounded-2xl border px-4 py-4 ${path.startsWith(i.href) ? 'border-ink bg-ink text-gold-300' : 'border-line-strong bg-ivory text-ink'}`}>
+                <i.icon size={24} strokeWidth={1.6} />
+                <span className="text-[15px] font-semibold">{i.label}</span>
+              </Link>
+            ))}
+          </div>
+        </Modal>
       </div>
 
       <AccountModal open={menu} onClose={() => setMenu(false)} user={user} shop={shop} />

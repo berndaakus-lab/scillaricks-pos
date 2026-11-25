@@ -108,12 +108,12 @@ export function ErrorBox({ children, onRetry }: { children: ReactNode; onRetry?:
 
 export function PageHeader({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="font-display text-[34px] font-semibold leading-none tracking-tight">{title}</h1>
-        {sub && <p className="mt-2 text-[14.5px] text-ink-400">{sub}</p>}
+    <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <h1 className="font-display text-[30px] font-semibold leading-none tracking-tight sm:text-[34px]">{title}</h1>
+        {sub && <p className="mt-1.5 text-[14px] leading-snug text-ink-400 sm:mt-2 sm:text-[14.5px]">{sub}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&>.btn-gold]:w-full sm:[&>.btn-gold]:w-auto">{actions}</div>}
     </div>
   )
 }

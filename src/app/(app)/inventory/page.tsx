@@ -74,8 +74,8 @@ export default function InventoryPage() {
                 return (
                   <li key={r.id} className="flex items-center gap-3 px-4 py-3">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] font-semibold">{r.product.name} <span className="font-normal text-ink-500">· {r.size_label}</span></p>
-                      <p className="truncate text-[13px] text-ink-400">{[r.product.brand, ghs(r.price), r.sku].filter(Boolean).join(' · ')}</p>
+                      <p className="text-[15px] font-semibold leading-snug">{r.product.name}</p>
+                      <p className="text-[13px] text-ink-400"><span className="font-semibold text-ink-600">{r.size_label}</span> · {[r.product.brand, ghs(r.price), r.sku].filter(Boolean).join(' · ')}</p>
                     </div>
                     <div className="flex items-center gap-2.5">
                       {s === 'out' && <Badge tone="bad">Sold out</Badge>}
@@ -104,9 +104,9 @@ export default function InventoryPage() {
 function Stat({ label, value, tone, onClick }: { label: string; value: string; tone?: 'warn' | 'bad'; onClick?: () => void }) {
   const Tag = onClick ? 'button' : 'div'
   return (
-    <Tag onClick={onClick} className={`card px-4 py-3.5 text-left ${onClick ? 'hover:border-line-strong' : ''}`}>
+    <Tag onClick={onClick} className={`card min-w-0 px-4 py-3 text-left sm:py-3.5 ${onClick ? 'hover:border-line-strong' : ''}`}>
       <p className="label !mb-1">{label}</p>
-      <p className={`font-display text-[32px] font-semibold leading-none ${tone === 'warn' ? 'text-warn' : tone === 'bad' ? 'text-bad' : ''}`}>{value}</p>
+      <p className={`font-display text-[26px] font-semibold leading-none sm:text-[32px] ${tone === 'warn' ? 'text-warn' : tone === 'bad' ? 'text-bad' : ''}`}>{value}</p>
     </Tag>
   )
 }

@@ -51,7 +51,7 @@ export default function ProductsPage() {
                     <div className="min-w-0 flex-1">
                       {p.brand && <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-700">{p.brand}</p>}
                       <p className="truncate font-display text-[22px] font-semibold leading-tight">{p.name}</p>
-                      <p className="truncate text-[13px] text-ink-400">{[catName(p.category_id), p.gender].filter(Boolean).join(' · ')}</p>
+                      <p className="truncate text-[13px] text-ink-400">{[catName(p.category_id), p.gender && p.gender !== catName(p.category_id)?.toLowerCase() ? p.gender : null].filter(Boolean).join(' · ')}</p>
                     </div>
                     <div className="hidden flex-wrap justify-end gap-1.5 sm:flex">
                       {p.variants.filter(v => v.is_active).map(v => (

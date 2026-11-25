@@ -30,8 +30,8 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Reports" sub="Sales, payments and what is selling."
-        actions={<div className="flex gap-2">{(Object.keys(RANGES) as RangeKey[]).map(k => (
-          <button key={k} className="chip" data-on={range === k} onClick={() => setRange(k)}>{RANGES[k].label}</button>))}</div>} />
+        actions={<>{(Object.keys(RANGES) as RangeKey[]).map(k => (
+          <button key={k} className="chip" data-on={range === k} onClick={() => setRange(k)}>{RANGES[k].label}</button>))}</>} />
 
       {error && <ErrorBox onRetry={reload}>{error}</ErrorBox>}
       {loading && !r && <div className="grid place-items-center py-24 text-ink-400"><Spinner size={28} /></div>}
@@ -106,9 +106,9 @@ export default function DashboardPage() {
 
 function Kpi({ label, value, sub, tone, big }: { label: string; value: string; sub?: string; tone?: 'ok' | 'bad'; big?: boolean }) {
   return (
-    <div className={`card px-5 py-4 ${big ? 'bg-ink text-ivory border-ink' : ''}`}>
+    <div className={`card min-w-0 px-4 py-3.5 sm:px-5 sm:py-4 ${big ? 'bg-ink text-ivory border-ink' : ''}`}>
       <p className={`label !mb-1.5 ${big ? '!text-ink-300' : ''}`}>{label}</p>
-      <p className={`font-display text-[34px] font-semibold leading-none ${big ? 'text-gold-300' : tone === 'ok' ? 'text-cash' : tone === 'bad' ? 'text-bad' : ''}`}>{value}</p>
+      <p className={`font-display text-[25px] font-semibold leading-none sm:text-[30px] lg:text-[34px] ${big ? 'text-gold-300' : tone === 'ok' ? 'text-cash' : tone === 'bad' ? 'text-bad' : ''}`}>{value}</p>
       {sub && <p className={`mt-1.5 text-[13px] ${big ? 'text-ink-300' : 'text-ink-400'}`}>{sub}</p>}
     </div>
   )
