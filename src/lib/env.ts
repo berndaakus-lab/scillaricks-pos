@@ -13,7 +13,7 @@ export type Env = z.infer<typeof schema>
 
 let cached: Env | undefined
 
-/** Read lazily so `next build` works without secrets; fails loudly at first real use. */
+/** Read lazily so `next build` works without secrets; fails loudly at first real use (see /api/health). */
 export function env(): Env {
   if (!cached) {
     // A variable left blank in the hosting settings counts as "not set".
