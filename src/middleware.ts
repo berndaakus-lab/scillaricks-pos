@@ -28,5 +28,5 @@ export async function middleware(req: NextRequest) {
 
 // Everything except the API (which answers 401 itself), static files and the PWA shell.
 export const config = {
-  matcher: ['/((?!api|_next|icons|brand|sw\\.js|manifest\\.webmanifest|offline|favicon\\.ico).*)'],
+  matcher: ['/((?!api|_next|icons|brand|sw\\.js|manifest\\.webmanifest|offline|favicon\\.ico|icon\\.png|apple-icon\\.png).*)'],
 }
