@@ -16,7 +16,9 @@ let cached: Env | undefined
 /** Read lazily so `next build` works without secrets; fails loudly at first real use. */
 export function env(): Env {
   if (!cached) {
-    const parsed = schema.safeParse(process.env)
+    // A variable left blank in the hosting settings counts as "not set".
+    const raw = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== undefined && v.trim() !== ''))
+    const parsed = schema.safeParse(raw)
     if (!parsed.success) {
       const names = parsed.error.issues.map(i => i.path.join('.')).join(', ')
       throw new Error(`Missing or invalid environment variables: ${names}. See .env.example.`)
