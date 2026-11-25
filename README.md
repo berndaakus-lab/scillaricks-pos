@@ -26,6 +26,11 @@ npm run dev              # http://localhost:3000
 
 Sign in, then **Products → Add product** (opening stock is entered there), or **Stock → Receive stock** for deliveries.
 
+### Clean start / starter products
+
+- `supabase/seed_products.sql` adds the starter perfumes (5 in stock each, a few sold out). Prices in it are placeholders: edit them in the app.
+- `supabase/maintenance/wipe_data.sql` deletes sales, stock, customers and products but **keeps staff logins, settings, categories and the audit log**. Use it once before going live; never after real sales exist. Empty the `product-images` bucket in the dashboard afterwards.
+
 ## 2. Paystack MoMo
 
 - Put the key in `PAYSTACK_SECRET_KEY` (`sk_test_…` first, live key when ready).
