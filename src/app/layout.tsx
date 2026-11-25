@@ -3,6 +3,7 @@ import { Cormorant_Garamond, DM_Sans } from 'next/font/google'
 import './globals.css'
 import { ToastProvider } from '@/components/ui'
 import { RegisterSW } from '@/components/register-sw'
+import { InstallProvider } from '@/components/install-app'
 
 const display = Cormorant_Garamond({ subsets: ['latin'], weight: ['500', '600', '700'], variable: '--font-display', display: 'swap' })
 const sans = DM_Sans({ subsets: ['latin'], variable: '--font-sans', display: 'swap' })
@@ -27,7 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${display.variable} ${sans.variable}`}>
       <body>
-        <ToastProvider>{children}</ToastProvider>
+        <InstallProvider><ToastProvider>{children}</ToastProvider></InstallProvider>
         <RegisterSW />
       </body>
     </html>

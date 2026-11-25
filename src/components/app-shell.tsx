@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { BarChart3, Banknote, Ellipsis, Boxes, ClipboardList, Lock, Settings, ShoppingBag, Sparkles, Users, KeyRound, type LucideIcon } from 'lucide-react'
 import { SessionCtx } from './session-context'
+import { InstallButton } from './install-app'
 import { Field, Modal, Spinner, useToast } from './ui'
 import { api, errorText } from '@/lib/client'
 import { can, ROLE_LABEL, type Perm } from '@/lib/permissions'
@@ -173,6 +174,7 @@ function AccountModal({ open, onClose, user, shop }: { open: boolean; onClose: (
         <div className="space-y-2">
           <p className="mb-4 text-[14px] text-ink-400">{ROLE_LABEL[user.role]} · {shop.shop_name}</p>
           <button onClick={() => setMode('pin')} className="btn-quiet w-full justify-start"><KeyRound size={18} /> Change my PIN</button>
+          <InstallButton className="justify-start" />
           <button onClick={signOut} className="btn-primary w-full justify-start"><Lock size={18} /> Lock &amp; sign out</button>
         </div>
       ) : (

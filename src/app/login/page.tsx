@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { LoginForm } from './login-form'
+import { InstallButton } from '@/components/install-app'
 
 export const metadata = { title: 'Sign in' }
 
@@ -14,6 +15,7 @@ export default function LoginPage() {
         <Suspense fallback={null}>
           <LoginForm />
         </Suspense>
+        <InstallButton tone="dark" className="mt-3" />
         <p className="mt-6 text-center text-[12.5px] text-ink-400">Authorised staff only. Sign-ins are recorded.</p>
       </div>
     </main>
