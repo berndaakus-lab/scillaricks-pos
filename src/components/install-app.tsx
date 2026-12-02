@@ -40,7 +40,7 @@ export function InstallProvider({ children }: { children: ReactNode }) {
 }
 
 /** "Install app" button. Shows only when installing is possible: hidden once installed or when the browser can't. */
-export function InstallButton({ tone = 'light', className = '' }: { tone?: 'light' | 'dark'; className?: string }) {
+export function InstallButton({ tone = 'light', className = '', compact = false }: { tone?: 'light' | 'dark'; className?: string; compact?: boolean }) {
   const { canPrompt, installed, ios, prompt } = useContext(InstallCtx)
   const [help, setHelp] = useState(false)
 
@@ -53,8 +53,10 @@ export function InstallButton({ tone = 'light', className = '' }: { tone?: 'ligh
   return (
     <>
       <button type="button" onClick={() => (canPrompt ? prompt() : setHelp(true))}
-        className={`btn h-12 w-full ${style} ${className}`}>
-        <Download size={18} /> Install app
+        className={compact
+          ? `mx-auto flex h-11 items-center gap-2 px-3 text-[13.5px] font-medium ${tone === 'dark' ? 'text-ink-300 hover:text-ivory' : 'text-ink-500 hover:text-ink'} ${className}`
+          : `btn h-12 w-full ${style} ${className}`}>
+        <Download size={compact ? 16 : 18} /> Install app
       </button>
       <Modal open={help} onClose={() => setHelp(false)} title="Install on iPhone / iPad">
         <ol className="space-y-4 text-[15px]">

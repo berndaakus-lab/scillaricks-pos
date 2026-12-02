@@ -28,9 +28,10 @@ export function AppShell({ user, shop, children }: { user: User; shop: ShopInfo;
   const items = NAV.filter(i => can(user, i.perm))
   const [menu, setMenu] = useState(false)
   const [more, setMore] = useState(false)
-  // Phones: up to 5 tabs fit; with more, show the first 4 and put the rest under "More".
-  const tabs = items.length <= 5 ? items : items.slice(0, 4)
-  const overflow = items.length <= 5 ? [] : items.slice(4)
+  // Phones: 5 tabs fit and the last one is always the account. With more than 4 pages, show the first 3
+  // and put the rest under "More".
+  const tabs = items.length <= 4 ? items : items.slice(0, 3)
+  const overflow = items.length <= 4 ? [] : items.slice(3)
   const [lowCount, setLowCount] = useState(0)
 
   // Auto-lock: after a few quiet minutes the till signs out, so a tablet left on the counter is safe.
@@ -77,39 +78,45 @@ export function AppShell({ user, shop, children }: { user: User; shop: ShopInfo;
         </aside>
 
         {/* Top bar on phones */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-ink-950 px-4 pt-[env(safe-area-inset-top)] md:hidden">
-          <div className="flex items-center gap-2.5">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 bg-ink-950 px-4 pt-[env(safe-area-inset-top)] md:hidden">
+          <div className="flex min-w-0 items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/mark.png" alt="" width={36} height={36} className="h-9 w-9" />
-            <span className="font-display text-[20px] font-semibold text-gold-300">Scillarick&apos;s</span>
+            <img src="/brand/mark.png" alt="" width={36} height={36} className="h-9 w-9 shrink-0" />
+            <span className="truncate font-display text-[21px] font-semibold text-gold-300">Scillarick&apos;s</span>
           </div>
-          <button onClick={() => setMenu(true)} aria-label="Account" className="grid h-9 w-9 place-items-center rounded-full bg-gold/20 text-[15px] font-semibold text-gold-300">
-            {user.name.slice(0, 1).toUpperCase()}
-          </button>
+          <span className="max-w-[40%] shrink-0 truncate text-[12.5px] text-ink-300">{user.name.split(' ')[0]} · {ROLE_LABEL[user.role]}</span>
         </header>
 
-        <main className="px-4 pb-24 pt-5 md:px-7 md:pb-8 md:pt-7">{children}</main>
+        <main className="px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 md:px-7 md:pb-8 md:pt-7">{children}</main>
 
         {/* Bottom tabs on phones */}
-        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex bg-ink-950 pb-[env(safe-area-inset-bottom)] md:hidden">
+        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-white/10 bg-ink-950 pb-[env(safe-area-inset-bottom)] md:hidden">
           {tabs.map(i => {
             const active = path.startsWith(i.href)
             return (
-              <Link key={i.href} href={i.href} aria-current={active ? 'page' : undefined}
-                className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] ${active ? 'text-gold-300' : 'text-ink-300'}`}>
-                <i.icon size={21} strokeWidth={1.8} />
-                {i.label}
-                {i.href === '/inventory' && lowCount > 0 && <span className="absolute right-[22%] top-1.5 h-2.5 w-2.5 rounded-full bg-warn" />}
+              <Link key={i.href} href={i.href} aria-current={active ? 'page' : undefined} className={tabClass(active)}>
+                {active && <span className="absolute inset-x-5 top-0 h-[2px] rounded-b bg-gold" />}
+                <i.icon size={22} strokeWidth={1.7} />
+                <span className="max-w-full truncate px-1">{i.label}</span>
+                {i.href === '/inventory' && lowCount > 0 && <span className="absolute right-[24%] top-2 h-2.5 w-2.5 rounded-full bg-warn ring-2 ring-ink-950" />}
               </Link>
             )
           })}
-          {overflow.length > 0 && (
-            <button onClick={() => setMore(true)} aria-label="More"
-              className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] ${overflow.some(i => path.startsWith(i.href)) ? 'text-gold-300' : 'text-ink-300'}`}>
-              <Ellipsis size={21} strokeWidth={1.8} />
-              More
-            </button>
-          )}
+          {overflow.length > 0 && (() => {
+            const active = more || overflow.some(i => path.startsWith(i.href))
+            return (
+              <button onClick={() => setMore(true)} aria-label="More pages" className={tabClass(active)}>
+                {active && <span className="absolute inset-x-5 top-0 h-[2px] rounded-b bg-gold" />}
+                <Ellipsis size={22} strokeWidth={1.7} />
+                <span>More</span>
+              </button>
+            )
+          })()}
+          <button onClick={() => setMenu(true)} aria-label={`Account: ${user.name}`} className={tabClass(menu)}>
+            {menu && <span className="absolute inset-x-5 top-0 h-[2px] rounded-b bg-gold" />}
+            <span className="grid h-[26px] w-[26px] place-items-center rounded-full bg-gold text-[13px] font-bold text-ink-950">{user.name.slice(0, 1).toUpperCase()}</span>
+            <span className="max-w-full truncate px-1">{user.name.split(' ')[0]}</span>
+          </button>
         </nav>
 
         <Modal open={more} onClose={() => setMore(false)} title="More">
@@ -129,6 +136,10 @@ export function AppShell({ user, shop, children }: { user: User; shop: ShopInfo;
     </SessionCtx.Provider>
   )
 }
+
+/** One bottom tab: a 56px-high target, icon over label. */
+const tabClass = (active: boolean) =>
+  `relative flex min-h-[58px] min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors active:bg-white/5 ${active ? 'text-gold-300' : 'text-ink-300'}`
 
 function RailLink({ item, active, badge }: { item: Item; active: boolean; badge: number }) {
   return (

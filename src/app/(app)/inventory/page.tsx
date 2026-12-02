@@ -1,9 +1,9 @@
 'use client'
 import { useMemo, useState } from 'react'
-import { History, PackagePlus, Search, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { History, PackagePlus, Search, Trash2 } from 'lucide-react'
 import { useSession } from '@/components/session-context'
 import { Thumb } from '@/components/product-image'
-import { Badge, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, useToast } from '@/components/ui'
+import { Badge, BigNumber, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, useToast } from '@/components/ui'
 import { api, errorText, fmtDateTime, useApi } from '@/lib/client'
 import { ghs } from '@/lib/money'
 import type { InventoryRow, Movement, Supplier } from '@/lib/types'
@@ -73,22 +73,20 @@ export default function InventoryPage() {
               {shown.map(r => {
                 const s = stateOf(r)
                 return (
-                  <li key={r.id} className="flex items-center gap-3 px-4 py-3">
-                    <Thumb src={r.product.image} name={r.product.name} size={44} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[15px] font-semibold leading-snug">{r.product.name}</p>
-                      <p className="text-[13px] text-ink-400"><span className="font-semibold text-ink-600">{r.size_label}</span> · {[r.product.brand, ghs(r.price), r.sku].filter(Boolean).join(' · ')}</p>
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      {s === 'out' && <Badge tone="bad">Sold out</Badge>}
-                      {s === 'low' && <Badge tone="warn">Low</Badge>}
-                      {s === 'na' && <Badge>Not tracked</Badge>}
-                      <span className={`w-12 text-right font-display text-[28px] font-semibold leading-none ${s === 'out' ? 'text-bad' : s === 'low' ? 'text-warn' : ''}`}>{r.track_stock ? r.on_hand : '–'}</span>
-                    </div>
-                    <div className="flex">
-                      <button onClick={() => setHistory(r)} aria-label="History" title="History" className="grid h-11 w-11 place-items-center rounded-lg text-ink-400 hover:bg-paper-2 hover:text-ink"><History size={19} /></button>
-                      <button onClick={() => setAdjust(r)} aria-label="Adjust" title="Count or adjust" className="grid h-11 w-11 place-items-center rounded-lg text-ink-400 hover:bg-paper-2 hover:text-ink"><SlidersHorizontal size={19} /></button>
-                    </div>
+                  <li key={r.id}>
+                    <button onClick={() => setAdjust(r)} aria-label={`Adjust stock: ${label(r)}`} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-paper active:bg-paper">
+                      <Thumb src={r.product.image} name={r.product.name} size={44} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[15px] font-semibold leading-snug">{r.product.name}</p>
+                        <p className="text-[13px] leading-snug text-ink-400"><span className="font-semibold text-ink-600">{r.size_label}</span> · {[r.product.brand, ghs(r.price), r.sku].filter(Boolean).join(' · ')}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span className={`font-display text-[28px] font-semibold leading-none ${s === 'out' ? 'text-bad' : s === 'low' ? 'text-warn' : ''}`}>{r.track_stock ? r.on_hand : '–'}</span>
+                        {s === 'out' && <Badge tone="bad">Sold out</Badge>}
+                        {s === 'low' && <Badge tone="warn">Low</Badge>}
+                        {s === 'na' && <Badge>Not tracked</Badge>}
+                      </div>
+                    </button>
                   </li>
                 )
               })}
@@ -96,7 +94,7 @@ export default function InventoryPage() {
           )}
       </div>
 
-      <AdjustModal row={adjust} onClose={() => setAdjust(null)} onDone={() => { setAdjust(null); reload() }} />
+      <AdjustModal row={adjust} onClose={() => setAdjust(null)} onDone={() => { setAdjust(null); reload() }} onHistory={() => { setHistory(adjust); setAdjust(null) }} />
       <HistoryModal row={history} onClose={() => setHistory(null)} />
       <ReceiveModal open={receiving} rows={rows} onClose={() => setReceiving(false)} onDone={() => { setReceiving(false); reload() }} />
     </div>
@@ -108,14 +106,14 @@ function Stat({ label, value, tone, onClick }: { label: string; value: string; t
   return (
     <Tag onClick={onClick} className={`card min-w-0 px-4 py-3 text-left sm:py-3.5 ${onClick ? 'hover:border-line-strong' : ''}`}>
       <p className="label !mb-1">{label}</p>
-      <p className={`font-display text-[26px] font-semibold leading-none sm:text-[32px] ${tone === 'warn' ? 'text-warn' : tone === 'bad' ? 'text-bad' : ''}`}>{value}</p>
+      <BigNumber value={value} className={tone === 'warn' ? 'text-warn' : tone === 'bad' ? 'text-bad' : ''} />
     </Tag>
   )
 }
 
 // ───────────── count / damage / return / correction ─────────────
 
-function AdjustModal({ row, onClose, onDone }: { row: InventoryRow | null; onClose: () => void; onDone: () => void }) {
+function AdjustModal({ row, onClose, onDone, onHistory }: { row: InventoryRow | null; onClose: () => void; onDone: () => void; onHistory: () => void }) {
   const toast = useToast()
   const [kind, setKind] = useState<'count' | 'damage' | 'return' | 'manual'>('count')
   const [qty, setQty] = useState('')
@@ -150,9 +148,12 @@ function AdjustModal({ row, onClose, onDone }: { row: InventoryRow | null; onClo
       footer={<button onClick={save} disabled={busy || Number.isNaN(n)} className="btn-primary w-full">{busy ? <Spinner /> : 'Save'}</button>}>
       {row && (
         <div className="space-y-4">
-          <div className="rounded-xl bg-paper-2 px-4 py-3">
-            <p className="font-semibold">{label(row)}</p>
-            <p className="text-[14px] text-ink-500">Now: <b>{row.on_hand}</b> in stock</p>
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-paper-2 px-4 py-3">
+            <div className="min-w-0">
+              <p className="font-semibold leading-snug">{label(row)}</p>
+              <p className="text-[14px] text-ink-500">Now: <b>{row.on_hand}</b> in stock</p>
+            </div>
+            <button type="button" onClick={onHistory} className="btn-quiet btn-sm shrink-0"><History size={16} /> History</button>
           </div>
           <div className="grid grid-cols-2 gap-2">
             {KINDS.map(([k, t, s]) => (

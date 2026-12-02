@@ -80,28 +80,29 @@ export function CashModal({ open, total, payload, onClose, onDone }: {
           {busy ? <Spinner /> : <><Check size={20} /> Complete sale</>}
         </button>
       }>
-      <div className="grid gap-5 sm:grid-cols-[1fr_1fr]">
-        <div>
-          <div className="rounded-xl bg-paper-2 px-4 py-3">
-            <div className="label !mb-0.5">Total due</div>
-            <div className="font-display text-[40px] font-semibold leading-none">{ghs(total)}</div>
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-5">
+        {/* one compact card: all three amounts stay visible above the keypad on a phone */}
+        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line-strong sm:self-start">
+          <div className="flex items-baseline justify-between gap-3 bg-paper-2 px-4 py-2.5 sm:py-3.5">
+            <span className="text-[13px] font-medium text-ink-500">Total due</span>
+            <span className="font-display text-[26px] font-semibold leading-none sm:text-[34px]">{ghs(total)}</span>
           </div>
-          <div className="mt-3 rounded-xl border border-line-strong px-4 py-3">
-            <div className="label !mb-0.5">Cash received</div>
-            <div className="font-display text-[40px] font-semibold leading-none">{typed === '' ? <span className="text-ink-300">0.00</span> : `GH₵${typed}`}</div>
+          <div className="flex items-baseline justify-between gap-3 px-4 py-3 sm:py-4">
+            <span className="text-[13px] font-medium text-ink-500">Cash received</span>
+            <span className="font-display text-[32px] font-semibold leading-none sm:text-[40px]">{typed === '' ? <span className="text-ink-300">0.00</span> : `GH₵${typed}`}</span>
           </div>
-          <div className={`mt-3 rounded-xl px-4 py-3 ${enough ? 'bg-cash-soft' : 'bg-paper-2'}`}>
-            <div className="label !mb-0.5">{enough ? 'Change to give' : tendered > 0 ? 'Still to pay' : 'Change'}</div>
-            <div className={`font-display text-[40px] font-semibold leading-none ${enough ? 'text-cash' : tendered > 0 ? 'text-bad' : 'text-ink-300'}`}>
+          <div className={`flex items-baseline justify-between gap-3 px-4 py-2.5 sm:py-3.5 ${enough ? 'bg-cash-soft' : 'bg-paper-2'}`}>
+            <span className="text-[13px] font-medium text-ink-500">{enough ? 'Change to give' : tendered > 0 ? 'Still to pay' : 'Change'}</span>
+            <span className={`font-display text-[26px] font-semibold leading-none sm:text-[34px] ${enough ? 'text-cash' : tendered > 0 ? 'text-bad' : 'text-ink-300'}`}>
               {tendered > 0 ? ghs(Math.abs(change)) : '—'}
-            </div>
+            </span>
           </div>
         </div>
         <div>
-          <div className="mb-3 grid grid-cols-2 gap-2">
+          <div className="mb-2 grid grid-cols-4 gap-2 sm:mb-3 sm:grid-cols-2">
             {quickAmounts(total).map(v => (
               <button key={v} onClick={() => setTyped(String(v))}
-                className="h-12 rounded-xl border border-line-strong bg-ivory text-[15px] font-semibold hover:bg-paper-2">
+                className="h-11 min-w-0 rounded-xl border border-line-strong bg-ivory px-1 text-[13.5px] font-semibold hover:bg-paper-2 sm:h-12 sm:text-[15px]">
                 {v === total ? 'Exact' : ghs(v).replace('.00', '')}
               </button>
             ))}

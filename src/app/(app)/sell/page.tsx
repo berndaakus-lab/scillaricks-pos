@@ -1,11 +1,11 @@
 'use client'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Minus, Plus, Search, ShoppingBag, Trash2, X, Banknote, Smartphone, UserRound, Percent } from 'lucide-react'
+import { ArrowLeft, Minus, Plus, Search, ShoppingBag, Trash2, X, Banknote, Smartphone, UserRound, Percent } from 'lucide-react'
 import { useSession } from '@/components/session-context'
 import { CashModal, MomoModal, SaleComplete, type SalePayload } from '@/components/pay-modals'
 import { Thumb } from '@/components/product-image'
-import { Empty, ErrorBox, Modal, Spinner, useToast } from '@/components/ui'
+import { BigNumber, Empty, ErrorBox, Spinner, useToast } from '@/components/ui'
 import { useApi } from '@/lib/client'
 import { ghs, ghsShort, round2 } from '@/lib/money'
 import { normalizePhone } from '@/lib/phone'
@@ -106,8 +106,8 @@ export default function SellPage() {
     setQuery(''); search.current?.focus()
   }
 
-  const cartPanel = (
-    <CartPanel
+  const panel = (showTitle: boolean) => (
+    <CartPanel showTitle={showTitle}
       cart={cart} setQty={setQty} clear={() => setCart([])} subtotal={subtotal} discount={discount} total={total}
       canDiscount={can('discount')} discMode={discMode} setDiscMode={setDiscMode} discValue={discValue} setDiscValue={setDiscValue}
       custPhone={custPhone} setCustPhone={setCustPhone} custName={custName} setCustName={setCustName} optIn={optIn} setOptIn={setOptIn}
@@ -123,7 +123,7 @@ export default function SellPage() {
           <div className="relative">
             <Search size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-400" />
             <input ref={search} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') onSearchEnter() }}
-              placeholder="Search a perfume, brand, size or scan a barcode" aria-label="Search products"
+              placeholder="Search or scan a barcode" aria-label="Search products"
               className="input h-14 pl-12 pr-12 text-[17px]" />
             {query && <button onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-ink-400 hover:bg-paper-2"><X size={18} /></button>}
           </div>
@@ -155,22 +155,26 @@ export default function SellPage() {
 
       {/* ───────── cart: a column on laptops/landscape tablets ───────── */}
       <aside className="hidden lg:block">
-        <div className="sticky top-7 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-ivory shadow-lift">{cartPanel}</div>
+        <div className="sticky top-7 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-ivory shadow-lift">{panel(true)}</div>
       </aside>
 
       {/* ───────── cart: a bar + sheet on phones and portrait tablets ───────── */}
       {cart.length > 0 && (
         <button onClick={() => setCartOpen(true)}
-          className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex h-14 items-center justify-between rounded-2xl bg-ink px-5 text-ivory shadow-lift md:bottom-4 md:left-[108px] lg:hidden">
+          className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex h-14 items-center justify-between rounded-2xl bg-ink px-5 text-ivory shadow-lift md:bottom-4 md:left-[108px] lg:hidden">
           <span className="flex items-center gap-2.5 font-semibold"><ShoppingBag size={20} /> {units} item{units > 1 ? 's' : ''}</span>
           <span className="font-display text-[24px] font-semibold text-gold-300">{ghs(total)}</span>
         </button>
       )}
-      <div className="lg:hidden">
-        <Modal open={cartOpen} onClose={() => setCartOpen(false)} title="Current sale" wide>
-          <div className="-mx-5 -my-5 flex max-h-[78dvh] flex-col">{cartPanel}</div>
-        </Modal>
-      </div>
+      {cartOpen && (
+        <div className="anim-fade fixed inset-0 z-50 flex flex-col bg-ivory lg:hidden" role="dialog" aria-modal="true" aria-label="Current sale">
+          <div className="flex h-14 shrink-0 items-center justify-between bg-ink-950 pl-4 pr-2 pt-[env(safe-area-inset-top)]">
+            <h2 className="font-display text-[24px] font-semibold text-gold-300">Current sale</h2>
+            <button onClick={() => setCartOpen(false)} className="flex h-11 items-center gap-1.5 rounded-lg px-3 text-[14px] font-medium text-ivory active:bg-white/10"><ArrowLeft size={18} /> Back to perfumes</button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">{panel(false)}</div>
+        </div>
+      )}
 
       <CashModal open={paying === 'cash'} total={total} payload={payload} onClose={() => setPaying(null)} onDone={finished} />
       <MomoModal open={paying === 'momo'} total={total} payload={payload} defaultPhone={custPhone} onClose={() => setPaying(null)} onDone={finished} />
@@ -232,16 +236,18 @@ type CartProps = {
   onPay: (m: 'cash' | 'momo') => void
 }
 
-function CartPanel(p: CartProps) {
+function CartPanel(p: CartProps & { showTitle?: boolean }) {
   const [showCustomer, setShowCustomer] = useState(false)
   const empty = p.cart.length === 0
 
   return (
     <>
-      <div className="flex items-center justify-between border-b border-line px-5 py-4">
-        <h2 className="font-display text-[24px] font-semibold leading-none">Current sale</h2>
-        {!empty && <button onClick={p.clear} className="flex items-center gap-1.5 text-[13.5px] font-medium text-ink-400 hover:text-bad"><Trash2 size={15} /> Clear</button>}
-      </div>
+      {(p.showTitle !== false || !empty) && (
+        <div className="flex min-h-[52px] items-center justify-between border-b border-line px-4 sm:px-5">
+          {p.showTitle !== false ? <h2 className="font-display text-[24px] font-semibold leading-none">Current sale</h2> : <span className="text-[13.5px] text-ink-400">{p.cart.length} line{p.cart.length === 1 ? '' : 's'}</span>}
+          {!empty && <button onClick={p.clear} className="flex h-10 items-center gap-1.5 px-1 text-[13.5px] font-medium text-ink-400 hover:text-bad"><Trash2 size={15} /> Clear all</button>}
+        </div>
+      )}
 
       <div className="scroll-slim min-h-0 flex-1 overflow-y-auto">
         {empty ? (
@@ -255,20 +261,22 @@ function CartPanel(p: CartProps) {
         ) : (
           <ul className="divide-y divide-line">
             {p.cart.map(l => (
-              <li key={l.variant_id} className="flex items-center gap-3 px-5 py-3.5">
-                <Thumb src={l.image} name={l.product} size={44} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-semibold leading-tight">{l.product}</p>
-                  <p className="text-[13px] text-ink-400">{l.brand ? `${l.brand} · ` : ''}{l.size} · {ghs(l.price)}</p>
+              <li key={l.variant_id} className="px-4 py-3 sm:px-5">
+                <div className="flex items-start gap-3">
+                  <Thumb src={l.image} name={l.product} size={44} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] font-semibold leading-snug">{l.product}</p>
+                    <p className="text-[13px] leading-snug text-ink-400">{l.brand ? `${l.brand} · ` : ''}{l.size} · {ghs(l.price)} each</p>
+                  </div>
+                  <p className="shrink-0 pt-0.5 text-[15px] font-semibold">{ghs(l.price * l.qty)}</p>
                 </div>
-                <div className="flex items-center gap-1">
-                  <button onClick={() => p.setQty(l.variant_id, l.qty - 1)} aria-label="One less" className="grid h-10 w-10 place-items-center rounded-lg border border-line-strong hover:bg-paper-2">
+                <div className="mt-2 flex items-center justify-end gap-1.5">
+                  <button onClick={() => p.setQty(l.variant_id, l.qty - 1)} aria-label={l.qty === 1 ? 'Remove' : 'One less'} className="grid h-10 w-10 place-items-center rounded-lg border border-line-strong hover:bg-paper-2">
                     {l.qty === 1 ? <Trash2 size={16} className="text-bad" /> : <Minus size={16} />}
                   </button>
-                  <span className="w-8 text-center text-[16px] font-semibold">{l.qty}</span>
+                  <span className="w-9 text-center text-[16px] font-semibold">{l.qty}</span>
                   <button onClick={() => p.setQty(l.variant_id, l.qty + 1)} aria-label="One more" className="grid h-10 w-10 place-items-center rounded-lg border border-line-strong hover:bg-paper-2"><Plus size={16} /></button>
                 </div>
-                <p className="w-[78px] text-right text-[15px] font-semibold">{ghs(l.price * l.qty)}</p>
               </li>
             ))}
           </ul>
@@ -315,7 +323,7 @@ function CartPanel(p: CartProps) {
         </dl>
         <div className="mt-1 flex items-end justify-between">
           <span className="pb-1 text-[13px] font-semibold uppercase tracking-[0.1em] text-ink-500">Total</span>
-          <span className="font-display text-[44px] font-semibold leading-none tracking-tight">{ghs(p.total)}</span>
+          <BigNumber hero value={ghs(p.total)} className="tracking-tight" />
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">

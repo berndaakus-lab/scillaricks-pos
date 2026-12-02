@@ -9,6 +9,8 @@ import { ghs } from '@/lib/money'
 import { maskPhone, normalizePhone } from '@/lib/phone'
 import type { Receipt, SaleRow } from '@/lib/types'
 
+const itemCount = (s: SaleRow) => s.items.reduce((a, i) => a + i.qty, 0)
+
 export default function SalesPage() {
   const { can } = useSession()
   const all = can('sales:all')
@@ -49,18 +51,19 @@ export default function SalesPage() {
                 const methods = [...new Set(s.payments.filter(p => p.status === 'success').map(p => p.method))]
                 return (
                   <li key={s.id}>
-                    <button onClick={() => setOpen(s.id)} className="flex w-full items-center gap-4 px-4 py-3.5 text-left hover:bg-paper">
-                      <div className="w-16 shrink-0 text-[14px] text-ink-400">{fmtTime(s.paid_at ?? s.created_at)}</div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[15px] font-semibold">{s.receipt_no}</p>
-                        <p className="truncate text-[13px] text-ink-400">
-                          {s.items.reduce((a, i) => a + i.qty, 0)} item{s.items.reduce((a, i) => a + i.qty, 0) === 1 ? '' : 's'}
-                          {s.cashier ? ` · ${s.cashier.name}` : ''}{s.customer ? ` · ${s.customer.name ?? maskPhone(s.customer.phone)}` : ''}
-                        </p>
+                    <button onClick={() => setOpen(s.id)} className="block w-full px-4 py-3.5 text-left hover:bg-paper active:bg-paper">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className="min-w-0 truncate text-[15px] font-semibold">{s.receipt_no}</p>
+                        <p className={`shrink-0 text-[16px] font-semibold ${s.status === 'voided' ? 'text-ink-300 line-through' : ''}`}>{ghs(s.total)}</p>
                       </div>
-                      <div className="hidden gap-1.5 sm:flex">{methods.map(m => <Badge key={m} tone={m === 'cash' ? 'ok' : 'gold'}>{m === 'cash' ? 'Cash' : 'MoMo'}</Badge>)}</div>
-                      {s.status === 'voided' && <Badge tone="bad">Voided</Badge>}
-                      <div className={`w-24 text-right text-[16px] font-semibold ${s.status === 'voided' ? 'text-ink-300 line-through' : ''}`}>{ghs(s.total)}</div>
+                      <p className="mt-0.5 text-[13px] leading-snug text-ink-400">
+                        {fmtTime(s.paid_at ?? s.created_at)} · {itemCount(s)} item{itemCount(s) === 1 ? '' : 's'}
+                        {s.cashier ? ` · ${s.cashier.name}` : ''}{s.customer ? ` · ${s.customer.name ?? maskPhone(s.customer.phone)}` : ''}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {methods.map(m => <Badge key={m} tone={m === 'cash' ? 'ok' : 'gold'}>{m === 'cash' ? 'Cash' : 'MoMo'}</Badge>)}
+                        {s.status === 'voided' && <Badge tone="bad">Voided</Badge>}
+                      </div>
                     </button>
                   </li>
                 )

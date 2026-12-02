@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSession } from '@/components/session-context'
-import { Badge, Empty, ErrorBox, PageHeader, Spinner } from '@/components/ui'
+import { Badge, BigNumber, Empty, ErrorBox, PageHeader, Spinner } from '@/components/ui'
 import { useApi, todayStr } from '@/lib/client'
 import { ghs, ghsShort } from '@/lib/money'
 import type { LowStockRow, Report } from '@/lib/types'
@@ -46,19 +46,19 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
-            <section className="card p-5">
+            <section className="card min-w-0 p-5">
               <h2 className="font-display text-[24px] font-semibold">{range === 'today' ? 'By payment type' : 'Daily sales'}</h2>
               {range === 'today' ? (
                 r.by_method.length === 0 ? <Empty title="No sales yet today" />
                   : <div className="mt-4 space-y-4">{r.by_method.map(m => (
                     <div key={m.method}>
-                      <div className="mb-1.5 flex justify-between text-[15px]"><span className="font-semibold">{m.method === 'cash' ? 'Cash' : 'Mobile Money'} <span className="font-normal text-ink-400">· {m.count}</span></span><span className="font-semibold">{ghs(m.amount)}</span></div>
+                      <div className="mb-1.5 flex flex-wrap justify-between gap-x-3 text-[15px]"><span className="font-semibold">{m.method === 'cash' ? 'Cash' : 'Mobile Money'} <span className="font-normal text-ink-400">· {m.count}</span></span><span className="font-semibold">{ghs(m.amount)}</span></div>
                       <div className="h-3 overflow-hidden rounded-full bg-paper-2"><div className={`h-full rounded-full ${m.method === 'cash' ? 'bg-cash' : 'bg-momo'}`} style={{ width: `${methodTotal ? (m.amount / methodTotal) * 100 : 0}%` }} /></div>
                     </div>))}</div>
               ) : <DayChart days={r.by_day} />}
             </section>
 
-            <section className="card p-5">
+            <section className="card min-w-0 p-5">
               <h2 className="font-display text-[24px] font-semibold">Top sellers</h2>
               {r.top_items.length === 0 ? <p className="mt-4 text-[14.5px] text-ink-400">Nothing sold in this period.</p> : (
                 <ol className="mt-3 divide-y divide-line">
@@ -74,7 +74,7 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
-            <section className="card p-5">
+            <section className="card min-w-0 p-5">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-[24px] font-semibold">Needs re-ordering</h2>
                 {can('inventory') && <Link href="/inventory" className="text-[14px] font-semibold text-gold-700 underline underline-offset-2">Open stock</Link>}
@@ -83,17 +83,17 @@ export default function DashboardPage() {
                 ? <p className="mt-3 text-[14.5px] text-ink-400">Everything is above its warning level.</p>
                 : <ul className="mt-3 divide-y divide-line">{low.data.low.slice(0, 8).map(l => (
                   <li key={l.variant_id} className="flex items-center justify-between gap-3 py-2.5">
-                    <span className="min-w-0 truncate text-[14.5px]">{l.product_name} <span className="text-ink-400">· {l.size_label}</span></span>
+                    <span className="min-w-0 text-[14.5px] leading-snug">{l.product_name}<span className="block text-[13px] text-ink-400">{l.size_label}</span></span>
                     <Badge tone={l.is_out ? 'bad' : 'warn'}>{l.is_out ? 'Sold out' : `${l.on_hand} left`}</Badge>
                   </li>))}
                   {low.data.low.length > 8 && <li className="pt-2.5 text-[13px] text-ink-400">+ {low.data.low.length - 8} more</li>}</ul>}
             </section>
 
-            <section className="card p-5">
+            <section className="card min-w-0 p-5">
               <h2 className="font-display text-[24px] font-semibold">By cashier</h2>
               {r.by_cashier.length === 0 ? <p className="mt-3 text-[14.5px] text-ink-400">No sales in this period.</p> : (
                 <ul className="mt-3 divide-y divide-line">{r.by_cashier.map(c => (
-                  <li key={c.name} className="flex items-center justify-between py-2.5"><span className="text-[14.5px] font-semibold">{c.name} <span className="font-normal text-ink-400">· {c.count}</span></span><span className="font-semibold">{ghs(c.total)}</span></li>))}</ul>
+                  <li key={c.name} className="flex items-center justify-between gap-3 py-2.5"><span className="text-[14.5px] font-semibold">{c.name} <span className="font-normal text-ink-400">· {c.count}</span></span><span className="font-semibold">{ghs(c.total)}</span></li>))}</ul>
               )}
               {can('profit') && r.stock.value_at_cost != null && <p className="mt-4 border-t border-line pt-3 text-[13.5px] text-ink-500">Stock on the shelf: {r.stock.units} bottles, worth {ghs(r.stock.value_at_cost)} at cost.</p>}
             </section>
@@ -108,7 +108,7 @@ function Kpi({ label, value, sub, tone, big }: { label: string; value: string; s
   return (
     <div className={`card min-w-0 px-4 py-3.5 sm:px-5 sm:py-4 ${big ? 'bg-ink text-ivory border-ink' : ''}`}>
       <p className={`label !mb-1.5 ${big ? '!text-ink-300' : ''}`}>{label}</p>
-      <p className={`font-display text-[25px] font-semibold leading-none sm:text-[30px] lg:text-[34px] ${big ? 'text-gold-300' : tone === 'ok' ? 'text-cash' : tone === 'bad' ? 'text-bad' : ''}`}>{value}</p>
+      <BigNumber value={value} tabletSize="sm:text-[30px] lg:text-[34px]" className={big ? 'text-gold-300' : tone === 'ok' ? 'text-cash' : tone === 'bad' ? 'text-bad' : ''} />
       {sub && <p className={`mt-1.5 text-[13px] ${big ? 'text-ink-300' : 'text-ink-400'}`}>{sub}</p>}
     </div>
   )

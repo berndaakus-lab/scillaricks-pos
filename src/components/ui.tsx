@@ -68,6 +68,19 @@ export function Modal({ open, onClose, title, children, wide, footer, dismissabl
   )
 }
 
+/**
+ * A big figure in the display serif that shrinks on phones as the amount gets longer, so
+ * GH₵128,450.00 still fits a half-width card. Tablets and laptops use one comfortable size.
+ */
+export function BigNumber({ value, className = '', tabletSize, hero }: { value: string; className?: string; tabletSize?: string; hero?: boolean }) {
+  const n = value.length
+  const phone = hero
+    ? (n <= 9 ? 'text-[40px]' : n <= 11 ? 'text-[35px]' : n <= 13 ? 'text-[30px]' : 'text-[25px]')
+    : (n <= 8 ? 'text-[28px]' : n <= 11 ? 'text-[24px]' : n <= 13 ? 'text-[21px]' : 'text-[18px]')
+  tabletSize ??= hero ? 'sm:text-[44px]' : 'sm:text-[32px]'
+  return <p className={`font-display font-semibold leading-none ${phone} ${tabletSize} ${className}`}>{value}</p>
+}
+
 export const Spinner = ({ size = 18 }: { size?: number }) => <Loader2 size={size} className="animate-spin" aria-label="Loading" />
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -125,7 +138,7 @@ export function Keypad({ onKey, decimal }: { onKey: (k: string) => void; decimal
     <div className="grid grid-cols-3 gap-2">
       {keys.map((k, i) => k === '' ? <span key={i} /> : (
         <button key={i} type="button" onClick={() => onKey(k)} aria-label={k === '⌫' ? 'Delete' : k}
-          className="h-14 rounded-xl border border-line-strong bg-ivory text-[22px] font-medium text-ink transition active:scale-95 active:bg-paper-2">
+          className="h-[52px] rounded-xl border border-line-strong bg-ivory text-[22px] font-medium text-ink transition active:scale-95 active:bg-paper-2 sm:h-14 [@media(max-height:680px)]:h-11">
           {k}
         </button>
       ))}

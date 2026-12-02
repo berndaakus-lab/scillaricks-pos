@@ -228,7 +228,8 @@ function ProductEditor({ product, categories, reloadCategories, onClose, onSaved
                 {can('profit')
                   ? <input className="input h-11" placeholder="Cost GH₵" aria-label="Cost" inputMode="decimal" value={s.cost} onChange={e => setSizes(l => l.map((x, j) => j === i ? { ...x, cost: e.target.value.replace(/[^0-9.]/g, '') } : x))} />
                   : <input className="input h-11" placeholder="Low at" aria-label="Warn when stock is" inputMode="numeric" value={s.low_level} onChange={e => setSizes(l => l.map((x, j) => j === i ? { ...x, low_level: e.target.value.replace(/\D/g, '') } : x))} />}
-                <button onClick={() => setSizes(l => l.length > 1 ? l.filter((_, j) => j !== i) : l)} aria-label="Remove size" className="grid h-11 w-11 place-items-center rounded-lg text-ink-400 hover:text-bad"><Trash2 size={17} /></button>
+                <button onClick={() => setSizes(l => l.length > 1 ? l.filter((_, j) => j !== i) : l)} aria-label="Remove size" disabled={sizes.length < 2}
+                  className="col-span-2 flex h-10 items-center justify-end gap-1.5 text-[13px] font-medium text-ink-400 hover:text-bad disabled:opacity-30 sm:col-span-1 sm:h-11 sm:w-11 sm:justify-center"><Trash2 size={17} /><span className="sm:hidden">Remove this size</span></button>
               </div>
             ))}
           </div>
