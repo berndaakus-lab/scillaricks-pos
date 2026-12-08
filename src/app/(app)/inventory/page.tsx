@@ -29,6 +29,18 @@ export default function InventoryPage() {
     value: rows.reduce((s, r) => s + (r.track_stock ? Math.max(r.on_hand, 0) * (r.cost ?? 0) : 0), 0),
   }), [rows])
 
+  // What the shelf would earn if every bottle sold at full price. Sizes without a cost price are left
+  // out (their whole price would look like profit) and counted, so the owner knows to fill them in.
+  const expected = useMemo(() => {
+    const onShelf = rows.filter(r => r.track_stock && r.on_hand > 0)
+    const priced = onShelf.filter(r => (r.cost ?? 0) > 0)
+    return {
+      profit: priced.reduce((s, r) => s + r.on_hand * (r.price - (r.cost ?? 0)), 0),
+      sales: priced.reduce((s, r) => s + r.on_hand * r.price, 0),
+      noCost: onShelf.length - priced.length,
+    }
+  }, [rows])
+
   const shown = useMemo(() => {
     const tokens = q.toLowerCase().split(/\s+/).filter(Boolean)
     return rows.filter(r => {
@@ -45,11 +57,21 @@ export default function InventoryPage() {
       <PageHeader title="Stock" sub="What is on the shelf, and what needs re-ordering."
         actions={<button onClick={() => setReceiving(true)} className="btn-gold"><PackagePlus size={19} /> Receive stock</button>} />
 
-      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+      {/* Owner: three counts, then the two money cards. Others: four counts. */}
+      <div className={`mb-5 grid grid-cols-2 gap-3 ${can('profit') ? 'md:grid-cols-6 [&>*]:md:col-span-2 [&>*:nth-child(1)]:col-span-2 [&>*:nth-child(n+4)]:md:col-span-3' : 'md:grid-cols-4'}`}>
         <Stat label="Bottles in stock" value={counts.units.toLocaleString()} />
         <Stat label="Running low" value={String(counts.low)} tone={counts.low ? 'warn' : undefined} onClick={() => setFilter('low')} />
         <Stat label="Sold out" value={String(counts.out)} tone={counts.out ? 'bad' : undefined} onClick={() => setFilter('out')} />
-        {can('profit') ? <Stat label="Stock value (cost)" value={ghs(counts.value)} /> : <Stat label="Sizes tracked" value={String(rows.filter(r => r.track_stock).length)} />}
+        {can('profit') ? (
+          <>
+            <Stat label="Stock value (cost)" value={ghs(counts.value)} />
+            <Stat label="Expected profit" value={ghs(expected.profit)} tone={expected.profit < 0 ? 'bad' : 'ok'}
+              sub={<>
+                If it all sells for {ghs(expected.sales)}
+                {expected.noCost > 0 && <span className="mt-0.5 block font-medium text-warn">{expected.noCost} size{expected.noCost === 1 ? ' has' : 's have'} no cost price, not counted</span>}
+              </>} />
+          </>
+        ) : <Stat label="Sizes tracked" value={String(rows.filter(r => r.track_stock).length)} />}
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -101,12 +123,13 @@ export default function InventoryPage() {
   )
 }
 
-function Stat({ label, value, tone, onClick }: { label: string; value: string; tone?: 'warn' | 'bad'; onClick?: () => void }) {
+function Stat({ label, value, tone, sub, onClick }: { label: string; value: string; tone?: 'warn' | 'bad' | 'ok'; sub?: React.ReactNode; onClick?: () => void }) {
   const Tag = onClick ? 'button' : 'div'
   return (
     <Tag onClick={onClick} className={`card min-w-0 px-4 py-3 text-left sm:py-3.5 ${onClick ? 'hover:border-line-strong' : ''}`}>
       <p className="label !mb-1">{label}</p>
-      <BigNumber value={value} className={tone === 'warn' ? 'text-warn' : tone === 'bad' ? 'text-bad' : ''} />
+      <BigNumber value={value} className={tone === 'warn' ? 'text-warn' : tone === 'bad' ? 'text-bad' : tone === 'ok' ? 'text-cash' : ''} />
+      {sub && <p className="mt-1.5 text-[12px] leading-snug text-ink-400">{sub}</p>}
     </Tag>
   )
 }
