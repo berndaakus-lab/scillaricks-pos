@@ -3,11 +3,11 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, HandCoins, Minus, Plus, Search, ShoppingBag, Trash2, X, Banknote, Smartphone, UserRound, Percent } from 'lucide-react'
 import { useSession } from '@/components/session-context'
-import { CashModal, MomoModal, SaleComplete, saleMomoFlow, type SalePayload } from '@/components/pay-modals'
+import { CashModal, MomoModal, SaleComplete, type SalePayload } from '@/components/pay-modals'
 import { CreditModal } from '@/components/credit-modal'
 import { Thumb } from '@/components/product-image'
 import { BigNumber, Empty, ErrorBox, Spinner, useToast } from '@/components/ui'
-import { useApi } from '@/lib/client'
+import { api, useApi } from '@/lib/client'
 import { ghs, ghsShort, round2 } from '@/lib/money'
 import { normalizePhone } from '@/lib/phone'
 import type { CatalogProduct, CatalogVariant, Category, Receipt } from '@/lib/types'
@@ -178,7 +178,8 @@ export default function SellPage() {
       )}
 
       <CashModal open={paying === 'cash'} total={total} payload={payload} onClose={() => setPaying(null)} onDone={finished} />
-      <MomoModal open={paying === 'momo'} total={total} flow={saleMomoFlow(payload)} defaultPhone={custPhone} onClose={() => setPaying(null)} onDone={r => r.sale && finished(r.sale)} />
+      <MomoModal open={paying === 'momo'} total={total} onClose={() => setPaying(null)}
+        onConfirm={async (reference, client_ref) => finished((await api<{ sale: Receipt }>('/api/sales/momo', { body: { ...payload, reference, client_ref } })).sale)} />
       <CreditModal open={paying === 'credit'} total={total} payload={payload} creditDays={shop.credit_days} needsPin={!can('credit')}
         defaultPhone={custPhone} defaultName={custName} onClose={() => setPaying(null)} onDone={finished} />
       <SaleComplete receipt={done} onNew={newSale} />

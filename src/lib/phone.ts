@@ -12,15 +12,3 @@ export const maskPhone = (p?: string | null) => (p ? `${p.slice(0, 3)}****${p.sl
 
 /** 0241234567 → 233241234567 (for wa.me links). */
 export const intlPhone = (p: string) => `233${p.slice(1)}`
-
-export type Network = 'mtn' | 'vod' | 'tgo'
-
-export function detectNetwork(phone: string): Network {
-  const p = phone.slice(0, 3)
-  if (['024', '054', '055', '059', '025'].includes(p)) return 'mtn'
-  if (['020', '050'].includes(p)) return 'vod'
-  if (['027', '057', '026', '056', '023', '028'].includes(p)) return 'tgo'
-  return 'mtn'
-}
-
-export const NETWORK_LABEL: Record<Network, string> = { mtn: 'MTN MoMo', vod: 'Telecel Cash', tgo: 'AT Money' }

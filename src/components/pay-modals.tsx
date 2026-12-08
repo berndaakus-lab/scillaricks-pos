@@ -1,11 +1,12 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, MessageCircle, Printer, Smartphone } from 'lucide-react'
+import { Check, MessageCircle, Printer } from 'lucide-react'
 import { Field, Keypad, Modal, Spinner } from './ui'
 import { usePrintReceipt, whatsappLink } from './receipt'
+import { useSession } from './session-context'
 import { api, errorText, fmtDate, newRef } from '@/lib/client'
 import { ghs, round2 } from '@/lib/money'
-import { detectNetwork, NETWORK_LABEL, normalizePhone } from '@/lib/phone'
+import { normalizePhone } from '@/lib/phone'
 import type { Receipt } from '@/lib/types'
 
 /** What the till sends to the server for either payment method. */
@@ -117,168 +118,69 @@ export function CashModal({ open, total, payload, onClose, onDone }: {
 
 // ───────────────────────────── MOMO ─────────────────────────────
 
-type Phase = 'form' | 'waiting' | 'failed'
+/** 0241234567 → 024 123 4567, easier to read out and type. */
+const spaced = (n: string) => `${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}`
 
-export type MomoState = { status: string; message?: string; requires_otp?: boolean; sale?: Receipt }
-
-/** How to start, follow and cancel one MoMo payment. Sales and debt repayments each provide their own. */
-export type MomoFlow = {
-  start: (phone: string, clientRef: string) => Promise<{ id: string; message?: string; requires_otp?: boolean }>
-  check: (id: string) => Promise<MomoState>
-  cancel: (id: string) => Promise<MomoState>
-  otp: (id: string, code: string) => Promise<{ message: string }>
-}
-
-export const saleMomoFlow = (payload: SalePayload): MomoFlow => ({
-  start: async (phone, client_ref) => {
-    const r = await api<{ sale_id: string; message?: string; requires_otp?: boolean }>('/api/payments/momo', { body: { ...payload, client_ref, phone } })
-    return { id: r.sale_id, message: r.message, requires_otp: r.requires_otp }
-  },
-  check: id => api<MomoState>(`/api/payments/momo/verify?sale_id=${id}`),
-  cancel: id => api<MomoState>('/api/payments/momo/verify', { body: { sale_id: id } }),
-  otp: (id, code) => api<{ message: string }>('/api/payments/momo/otp', { body: { sale_id: id, otp: code } }),
-})
-
-export function MomoModal({ open, total, flow, defaultPhone, onClose, onDone }: {
-  open: boolean; total: number; flow: MomoFlow; defaultPhone: string
-  onClose: () => void; onDone: (s: MomoState) => void
+/**
+ * The customer sends the money to the shop's own number; the cashier checks the MoMo message
+ * and types its transaction ID. Nothing is recorded until "Money received".
+ */
+export function MomoModal({ open, total, onClose, onConfirm }: {
+  open: boolean; total: number; onClose: () => void
+  onConfirm: (reference: string, clientRef: string) => Promise<void>
 }) {
-  const [phone, setPhone] = useState('')
-  const [phase, setPhase] = useState<Phase>('form')
-  const [paymentId, setPaymentId] = useState<string | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
-  const [needsOtp, setNeedsOtp] = useState(false)
-  const [otp, setOtp] = useState('')
+  const { shop, can } = useSession()
+  const [reference, setReference] = useState('')
   const [busy, setBusy] = useState(false)
-  const [elapsed, setElapsed] = useState(0)
+  const [error, setError] = useState<string | null>(null)
   const ref = useRef(newRef())
-  const alive = useRef(false)
-  // latest callbacks without restarting the poll every time the parent re-renders
-  const flowRef = useRef(flow)
-  const doneRef = useRef(onDone)
-  flowRef.current = flow
-  doneRef.current = onDone
 
-  useEffect(() => {
-    if (!open) return
-    setPhone(defaultPhone); setPhase('form'); setPaymentId(null); setMessage(null); setNeedsOtp(false); setOtp('')
-    setBusy(false); setElapsed(0); ref.current = newRef()
-  }, [open, defaultPhone])
+  useEffect(() => { if (open) { setReference(''); setError(null); setBusy(false); ref.current = newRef() } }, [open])
 
-  const clean = normalizePhone(phone)
+  const ready = reference.replace(/\s/g, '').length >= 6
+  const configured = !!(shop.momo_number || shop.momo_merchant_id)
 
-  // Poll Paystack (through our server) every 3 s while the customer approves on their phone.
-  useEffect(() => {
-    if (!open || phase !== 'waiting' || !paymentId) return
-    alive.current = true
-    const started = Date.now()
-    const tick = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000)
-    let timer: ReturnType<typeof setTimeout>
-
-    const poll = async () => {
-      try {
-        const r = await flowRef.current.check(paymentId)
-        if (!alive.current) return
-        if (r.status === 'success') { doneRef.current(r); return }
-        if (r.status === 'failed') { setMessage(r.message ?? 'The payment did not go through.'); setPhase('failed'); return }
-        setNeedsOtp(!!r.requires_otp)
-        if (r.message) setMessage(r.message)
-      } catch (e) {
-        if (alive.current) setMessage(errorText(e)) // keep polling through a blip
-      }
-      if (alive.current) timer = setTimeout(poll, 3000)
-    }
-    timer = setTimeout(poll, 2500)
-    return () => { alive.current = false; clearTimeout(timer); clearInterval(tick) }
-  }, [open, phase, paymentId])
-
-  async function send() {
-    if (!clean || busy) return
-    setBusy(true); setMessage(null)
-    try {
-      const r = await flowRef.current.start(clean, ref.current)
-      setPaymentId(r.id); setNeedsOtp(!!r.requires_otp); setMessage(r.message ?? null); setPhase('waiting')
-    } catch (e) { setMessage(errorText(e)) } finally { setBusy(false) }
+  async function confirm() {
+    if (!ready || busy) return
+    setBusy(true); setError(null)
+    try { await onConfirm(reference, ref.current) } catch (e) { setError(errorText(e)); setBusy(false) }
   }
-
-  async function submitOtp() {
-    if (!paymentId || otp.length < 4) return
-    setBusy(true)
-    try {
-      const r = await flowRef.current.otp(paymentId, otp)
-      setMessage(r.message); setNeedsOtp(false); setOtp('')
-    } catch (e) { setMessage(errorText(e)) } finally { setBusy(false) }
-  }
-
-  async function cancel() {
-    if (!paymentId) { onClose(); return }
-    setBusy(true); alive.current = false
-    try {
-      const r = await flowRef.current.cancel(paymentId)
-      if (r.status === 'success') { doneRef.current(r); return } // they paid at the last second
-      onClose()
-    } catch (e) { setMessage(errorText(e)); setBusy(false) }
-  }
-
-  function retry() { ref.current = newRef(); setPhase('form'); setPaymentId(null); setMessage(null); setNeedsOtp(false); setElapsed(0) }
-
-  const network = clean ? NETWORK_LABEL[detectNetwork(clean)] : null
 
   return (
-    <Modal open={open} onClose={onClose} title="Mobile Money" dismissable={phase !== 'waiting'}>
-      <div className="rounded-xl bg-momo-soft px-4 py-3">
-        <div className="label !mb-0.5">Amount to charge</div>
-        <div className="font-display text-[40px] font-semibold leading-none">{ghs(total)}</div>
-      </div>
-
-      {phase === 'form' && (
-        <div className="mt-5 space-y-4">
-          <Field label="Customer's MoMo number" hint={network ? `${network} · a payment prompt will be sent to this phone.` : 'The number the customer pays from.'}>
-            <input className="input text-[20px] tracking-wide" inputMode="tel" autoFocus value={phone} placeholder="024 123 4567"
-              onChange={e => { setPhone(e.target.value); setMessage(null) }}
-              onKeyDown={e => { if (e.key === 'Enter') send() }} />
-          </Field>
-          {message && <p role="alert" className="rounded-lg bg-[#FBEAE7] px-3 py-2.5 text-[14px] font-medium text-bad">{message}</p>}
-          <button onClick={send} disabled={!clean || busy} className="btn h-14 w-full bg-momo text-ink-950 hover:bg-momo-dark text-[17px]">
-            {busy ? <Spinner /> : <><Smartphone size={20} /> Send payment prompt</>}
-          </button>
-        </div>
-      )}
-
-      {phase === 'waiting' && (
-        <div className="mt-6 text-center">
-          <div className="relative mx-auto grid h-20 w-20 place-items-center">
-            <span className="absolute inset-0 rounded-full bg-momo/60" style={{ animation: 'pulse-ring 1.6s ease-out infinite' }} />
-            <span className="relative grid h-16 w-16 place-items-center rounded-full bg-momo text-ink-950"><Smartphone size={28} /></span>
+    <Modal open={open} onClose={onClose} title="Mobile Money" dismissable={!busy}
+      footer={configured ? (
+        <button onClick={confirm} disabled={!ready || busy} className="btn h-14 w-full bg-cash text-[17px] text-white hover:bg-cash-dark">
+          {busy ? <Spinner /> : <><Check size={20} /> Money received</>}
+        </button>
+      ) : undefined}>
+      {!configured ? (
+        <p className="py-6 text-center text-[15px]">
+          No MoMo number has been added yet.{' '}
+          {can('settings') ? <>Add it in <a href="/settings" className="font-semibold text-gold-700 underline">Settings</a>.</> : 'Ask the owner to add it in Settings.'}
+        </p>
+      ) : (
+        <>
+          <div className="rounded-2xl bg-momo px-4 py-4 text-center text-ink-950">
+            <p className="text-[14px] font-medium">Customer pays</p>
+            <p className="font-display text-[40px] font-semibold leading-tight">{ghs(total)}</p>
+            <p className="text-[14px] font-medium">to {shop.momo_network ?? 'MoMo'}</p>
+            <p className="break-words text-[34px] font-bold leading-tight tracking-wide">
+              {shop.momo_number ? spaced(shop.momo_number) : `Merchant ID ${shop.momo_merchant_id}`}
+            </p>
+            <p className="text-[15px] font-semibold">
+              {shop.momo_name}{shop.momo_number && shop.momo_merchant_id ? ` · Merchant ID ${shop.momo_merchant_id}` : ''}
+            </p>
           </div>
-          <p className="mt-5 font-display text-[26px] font-semibold">Waiting for approval</p>
-          <p className="mx-auto mt-1 max-w-xs text-[14.5px] text-ink-500">
-            Ask the customer to check their phone and enter their MoMo PIN. {message && message !== 'Waiting for the customer to approve…' ? message : ''}
-          </p>
-          <p className="mt-3 text-[13px] text-ink-400">{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')} · checking automatically</p>
-
-          {needsOtp && (
-            <div className="mx-auto mt-5 max-w-xs text-left">
-              <Field label="Code from the customer's SMS">
-                <div className="flex gap-2">
-                  <input className="input" inputMode="numeric" value={otp} onChange={e => setOtp(e.target.value.replace(/[^A-Za-z0-9]/g, ''))} />
-                  <button onClick={submitOtp} disabled={busy || otp.length < 4} className="btn-primary shrink-0">Submit</button>
-                </div>
-              </Field>
-            </div>
-          )}
-          <button onClick={cancel} disabled={busy} className="btn-quiet mt-7">{busy ? <Spinner /> : 'Cancel payment'}</button>
-        </div>
-      )}
-
-      {phase === 'failed' && (
-        <div className="mt-5">
-          <p role="alert" className="rounded-lg bg-[#FBEAE7] px-3 py-3 text-[14.5px] font-medium text-bad">{message}</p>
-          <div className="mt-4 flex gap-2">
-            <button onClick={onClose} className="btn-quiet flex-1">Back to sale</button>
-            <button onClick={retry} className="btn-primary flex-1">Try again</button>
+          <div className="mt-4">
+            <Field label="Transaction ID" hint="From the MoMo message on your phone. Check the amount before you confirm.">
+              <input className="input uppercase placeholder:normal-case" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={60}
+                value={reference} placeholder="From the MoMo message"
+                onChange={e => { setReference(e.target.value); setError(null) }}
+                onKeyDown={e => { if (e.key === 'Enter') confirm() }} />
+            </Field>
           </div>
-        </div>
+          {error && <p role="alert" className="mt-3 rounded-lg bg-[#FBEAE7] px-3 py-2.5 text-[14px] font-medium text-bad">{error}</p>}
+        </>
       )}
     </Modal>
   )

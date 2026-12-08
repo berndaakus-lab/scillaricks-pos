@@ -45,7 +45,10 @@ export function ReceiptSlip({ receipt: r, copy }: { receipt: Receipt; copy?: boo
               {(p.change_given ?? 0) > 0 && <Row l="Change" r={ghs(p.change_given)} />}
             </>
           ) : (
-            <Row l={`Mobile Money${p.momo_phone ? ` ${maskPhone(p.momo_phone)}` : ''}`} r={ghs(p.amount)} />
+            <>
+              <Row l="Mobile Money" r={ghs(p.amount)} />
+              {p.reference && <div>Ref: {p.reference.split('~')[0]}</div>}
+            </>
           )}
         </div>
       ))}

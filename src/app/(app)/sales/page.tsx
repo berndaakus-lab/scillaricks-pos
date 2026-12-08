@@ -133,7 +133,7 @@ function SaleDetail({ id, onClose, onChanged }: { id: string | null; onClose: ()
             <div className="flex justify-between font-display text-[26px] font-semibold"><dt>Total</dt><dd>{ghs(sale.total)}</dd></div>
             {sale.payments.filter(p => p.status === 'success').map(p => (
               <div key={p.id} className="flex justify-between text-ink-500">
-                <dt>{p.method === 'cash' ? 'Cash' : `Mobile Money ${maskPhone(p.momo_phone)}`}</dt>
+                <dt>{p.method === 'cash' ? 'Cash' : <>Mobile Money{p.reference && <span className="block text-[12.5px] text-ink-400">Ref {p.reference.split('~')[0]}</span>}</>}</dt>
                 <dd>{p.method === 'cash' ? `${ghs(p.tendered)} given · ${ghs(p.change_given)} change` : ghs(p.amount)}</dd>
               </div>
             ))}
@@ -146,7 +146,7 @@ function SaleDetail({ id, onClose, onChanged }: { id: string | null; onClose: ()
           )}
           {sale.status === 'voided' && (
             <p className="mt-4 rounded-lg bg-[#FBEAE7] px-3 py-2.5 text-[14px] text-bad">
-              Voided{sale.void_reason ? `: ${sale.void_reason}` : ''}.{momo ? ' This was paid by Mobile Money: send the refund from the Paystack dashboard.' : ''}
+              Voided{sale.void_reason ? `: ${sale.void_reason}` : ''}.{momo ? ' This was paid by Mobile Money: send the money back from your MoMo phone.' : ''}
             </p>
           )}
 

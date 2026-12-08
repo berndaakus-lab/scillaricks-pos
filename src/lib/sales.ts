@@ -42,6 +42,8 @@ export async function getShop(): Promise<ShopInfo> {
     shop_name: d.shop_name!, address: d.address ?? null, phone: d.phone ?? null, receipt_footer: d.receipt_footer ?? '',
     allow_negative_stock: !!d.allow_negative_stock, idle_lock_minutes: d.idle_lock_minutes ?? 10,
     credit_limit: Number(d.credit_limit ?? 0), credit_days: d.credit_days ?? 14,
+    momo_network: d.momo_network ?? null, momo_number: d.momo_number ?? null,
+    momo_name: d.momo_name ?? null, momo_merchant_id: d.momo_merchant_id ?? null,
   }
 }
 

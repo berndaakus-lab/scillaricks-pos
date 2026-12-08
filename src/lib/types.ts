@@ -12,6 +12,10 @@ export type ShopInfo = {
   idle_lock_minutes: number
   credit_limit: number   // 0 = no limit
   credit_days: number
+  momo_network: 'MTN' | 'Telecel' | 'AT' | null
+  momo_number: string | null
+  momo_name: string | null
+  momo_merchant_id: string | null
 }
 
 export type Category = { id: string; name: string }

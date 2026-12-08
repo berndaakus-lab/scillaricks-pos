@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Banknote, MessageCircle, Plus, Search, Smartphone, Undo2 } from 'lucide-react'
 import { useSession } from '@/components/session-context'
 import { addDays } from '@/components/credit-modal'
-import { MomoModal, type MomoFlow, type MomoState } from '@/components/pay-modals'
+import { MomoModal } from '@/components/pay-modals'
 import { Badge, BigNumber, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, useToast } from '@/components/ui'
 import { api, errorText, fmtDate, newRef, todayStr, useApi } from '@/lib/client'
 import { ghs, round2 } from '@/lib/money'
@@ -116,15 +116,6 @@ function Account({ customerId, onClose, onChanged }: { customerId: string | null
     } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
   }
 
-  const flow: MomoFlow = {
-    start: async (phone, client_ref) => api<{ id: string; message?: string; requires_otp?: boolean }>('/api/debts/repayments', {
-      body: { client_ref, customer_id: customerId, amount: value, method: 'momo', phone },
-    }),
-    check: id => api<MomoState>(`/api/debts/repayments/verify?id=${id}`),
-    cancel: id => api<MomoState>('/api/debts/repayments/verify', { body: { id } }),
-    otp: (id, otp) => api<{ message: string }>('/api/debts/repayments/otp', { body: { id, otp } }),
-  }
-
   async function confirmAsk() {
     if (!ask) return
     setBusy(true); setErr(null)
@@ -168,8 +159,8 @@ function Account({ customerId, onClose, onChanged }: { customerId: string | null
             <h3 className="mb-1 mt-6 font-display text-[22px] font-semibold">Payments</h3>
             {person.repayments.length === 0 ? <p className="text-[14px] text-ink-400">Nothing paid yet.</p> : (
               <ul className="divide-y divide-line">
-                {person.repayments.map(r => <PaymentRow key={r.id} r={r} canUndo={can('credit') && r.method === 'cash' && r.status === 'success'}
-                  onUndo={() => { setReason(''); setErr(null); setAsk({ kind: 'undo', id: r.id, text: `Undo the cash payment of ${ghs(r.amount)}? They will owe it again.` }) }} />)}
+                {person.repayments.map(r => <PaymentRow key={r.id} r={r} canUndo={can('credit') && r.status === 'success'}
+                  onUndo={() => { setReason(''); setErr(null); setAsk({ kind: 'undo', id: r.id, text: `Undo the ${r.method === 'cash' ? 'cash' : 'MoMo'} payment of ${ghs(r.amount)}? They will owe it again.` }) }} />)}
               </ul>
             )}
           </>
@@ -204,9 +195,11 @@ function Account({ customerId, onClose, onChanged }: { customerId: string | null
         )}
       </Modal>
 
-      <MomoModal open={momo} total={value} flow={flow} defaultPhone={person?.customer.phone ?? ''}
-        onClose={() => { setMomo(false); ref.current = newRef(); reload(); onChanged() }}
-        onDone={() => { ref.current = newRef(); refresh(`${ghs(value)} MoMo received.`) }} />
+      <MomoModal open={momo} total={value} onClose={() => setMomo(false)}
+        onConfirm={async (reference, client_ref) => {
+          await api('/api/debts/repayments', { body: { client_ref, customer_id: customerId, amount: value, method: 'momo', reference } })
+          await refresh(`${ghs(value)} MoMo recorded.`)
+        }} />
     </>
   )
 }
