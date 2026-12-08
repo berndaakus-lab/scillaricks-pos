@@ -13,6 +13,8 @@ const patch = z.object({
   receipt_footer: z.string().trim().max(160),
   allow_negative_stock: z.boolean(),
   idle_lock_minutes: z.number().int().min(1).max(120),
+  credit_limit: z.number().min(0).max(1_000_000),
+  credit_days: z.number().int().min(1).max(180),
 }).partial()
 
 export const PATCH = route('settings', async ({ req }) => {

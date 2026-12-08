@@ -10,6 +10,8 @@ export type ShopInfo = {
   receipt_footer: string
   allow_negative_stock: boolean
   idle_lock_minutes: number
+  credit_limit: number   // 0 = no limit
+  credit_days: number
 }
 
 export type Category = { id: string; name: string }
@@ -78,7 +80,10 @@ export type SaleDetail = {
 }
 
 /** A sale plus the shop's details: everything needed to print or send a receipt. */
-export type Receipt = SaleDetail & { shop: ShopInfo }
+export type Receipt = SaleDetail & { shop: ShopInfo; debt: SaleDebt | null }
+
+export type SaleDebt = { amount: number; paid_amount: number; due_date: string; status: DebtStatus }
+export type DebtStatus = 'open' | 'settled' | 'written_off' | 'cancelled'
 
 export type SaleRow = {
   id: string
@@ -91,6 +96,7 @@ export type SaleRow = {
   customer: { name: string | null; phone: string } | null
   payments: { method: 'cash' | 'momo'; status: string }[]
   items: { qty: number }[]
+  on_credit?: boolean
 }
 
 export type InventoryRow = {
@@ -172,6 +178,7 @@ export type Report = {
   cogs?: number
   profit?: number
   voids: { count: number; total: number }
+  credit?: { given: number; collected: number; owed_now: number; overdue_now: number }
   by_method: { method: 'cash' | 'momo'; amount: number; count: number }[]
   by_day: { date: string; total: number; count: number }[]
   top_items: { name: string; size: string; qty: number; amount: number }[]
@@ -187,4 +194,34 @@ export type LowStockRow = {
   on_hand: number
   low_level: number
   is_out: boolean
+}
+
+export type DebtorRow = { customer_id: string; name: string | null; phone: string; owes: number; oldest_due: string; open_debts: number }
+
+export type DebtLine = {
+  id: string
+  amount: number
+  paid_amount: number
+  due_date: string
+  status: DebtStatus
+  note: string | null
+  created_at: string
+  sale: { id: string; receipt_no: string | null; items: { product_name: string; size_label: string; qty: number }[] } | null
+}
+
+export type RepaymentLine = {
+  id: string
+  amount: number
+  method: 'cash' | 'momo'
+  status: 'pending' | 'success' | 'failed' | 'reversed'
+  created_at: string
+  reverse_reason: string | null
+  received_by: { name: string } | null
+}
+
+export type DebtorDetail = {
+  customer: { id: string; name: string | null; phone: string }
+  owes: number
+  debts: DebtLine[]
+  repayments: RepaymentLine[]
 }

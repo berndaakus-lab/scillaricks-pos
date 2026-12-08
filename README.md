@@ -15,7 +15,8 @@ idempotent sales, Paystack Mobile Money, 80 mm receipts.
    2. `supabase/migrations/002_functions.sql` — sales, stock, PIN and report logic
    3. `supabase/migrations/003_security.sql` — locks every table to the server only
    4. `supabase/migrations/004_product_images.sql` — photo column and the `product-images` storage bucket
-   5. *(optional)* `supabase/seed.sql` — starter categories and three sample perfumes
+   5. `supabase/migrations/005_debtors.sql` — pay-later sales, debtors and repayments
+   6. *(optional)* `supabase/seed.sql` — starter categories and three sample perfumes
 3. Copy `.env.example` to `.env.local` and fill it in (Project settings → API for the URL and the **service_role** key).
 
 ```powershell
@@ -77,6 +78,14 @@ Stock is a ledger (`stock_movements`) plus a running balance on each size. A sal
 receiving adds (and updates the weighted-average cost), counts/damage/returns/corrections adjust. Every size has a warning level;
 "Running low" and "Sold out" show on the till tiles, the Stock page, the badge on the Stock tab and the Reports page.
 The till refuses to sell more than is in stock unless you turn that off in Settings (handy while you are still typing in your opening stock).
+
+## Debtors (pay later)
+
+- On the till, **Pay later (credit)**: customer name and phone, any cash paid now, and the pay-by date. Owner and manager can allow it; a cashier needs their PIN. The bottles leave stock and the receipt shows the balance and a signature line.
+- **Debtors** page: who owes, who is late, WhatsApp reminder, part payments by cash or MoMo (shared over the oldest-due debt first), and "Add an old debt" for money owed before the POS.
+- Mistakes: a cash payment can be undone (owner/manager). The owner can write a debt off. A credit sale cannot be voided once money has been paid against it. All of these are in the audit log.
+- **Settings**: days to pay (default 14) and the most one person can owe (empty = no limit).
+- Cash from debt payments counts in the cash drawer. Reports show credit given, collected and still owed; sales and profit include credit sales before they are paid.
 
 ## Product photos
 

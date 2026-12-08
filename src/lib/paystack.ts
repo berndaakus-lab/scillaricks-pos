@@ -38,7 +38,7 @@ export type Charge = {
 }
 
 /** Start a Mobile Money prompt on the customer's phone. amount is in cedis. */
-export function chargeMomo(p: { phone: string; amount: number; reference: string; saleId: string }) {
+export function chargeMomo(p: { phone: string; amount: number; reference: string; metadata: Record<string, string> }) {
   return call<Charge>('/charge', {
     method: 'POST',
     body: {
@@ -47,7 +47,7 @@ export function chargeMomo(p: { phone: string; amount: number; reference: string
       currency: 'GHS',
       mobile_money: { phone: p.phone, provider: detectNetwork(p.phone) },
       reference: p.reference,
-      metadata: { source: 'scillaricks-pos', pos_sale_id: p.saleId },
+      metadata: { source: 'scillaricks-pos', ...p.metadata },
     },
   })
 }

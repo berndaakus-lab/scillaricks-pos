@@ -5,7 +5,7 @@ import { ApiError } from './errors'
 import { normalizePhone } from './phone'
 import { can } from './permissions'
 import type { SessionUser } from './session'
-import type { Receipt, SaleDetail, ShopInfo } from './types'
+import type { Receipt, SaleDebt, SaleDetail, ShopInfo } from './types'
 
 export const SALE_SELECT = `
   id, receipt_no, status, subtotal, discount, total, note, created_at, paid_at, voided_at, void_reason, cashier_id,
@@ -36,16 +36,20 @@ export async function loadSaleFor(user: SessionUser, id: string): Promise<RawSal
 }
 
 export async function getShop(): Promise<ShopInfo> {
-  const data = must(await db()
-    .from('settings')
-    .select('shop_name, address, phone, receipt_footer, allow_negative_stock, idle_lock_minutes')
-    .single())
-  return data as ShopInfo
+  // '*' with defaults: the app still loads if migration 005 has not been run yet.
+  const d = must(await db().from('settings').select('*').single()) as Partial<ShopInfo>
+  return {
+    shop_name: d.shop_name!, address: d.address ?? null, phone: d.phone ?? null, receipt_footer: d.receipt_footer ?? '',
+    allow_negative_stock: !!d.allow_negative_stock, idle_lock_minutes: d.idle_lock_minutes ?? 10,
+    credit_limit: Number(d.credit_limit ?? 0), credit_days: d.credit_days ?? 14,
+  }
 }
 
 export async function toReceipt(sale: RawSale): Promise<Receipt> {
   const { cashier_id: _omit, ...rest } = sale
-  return { ...rest, shop: await getShop() }
+  // Looked up on its own so ordinary sales still load if migration 005 is missing.
+  const { data: debt } = await db().from('debts').select('amount, paid_amount, due_date, status').eq('sale_id', sale.id).maybeSingle()
+  return { ...rest, shop: await getShop(), debt: (debt as SaleDebt | null) ?? null }
 }
 
 // ── request pieces shared by the cash and MoMo routes ────────────────────

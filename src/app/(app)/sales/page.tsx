@@ -4,7 +4,7 @@ import { Ban, MessageCircle, Printer, Search } from 'lucide-react'
 import { useSession } from '@/components/session-context'
 import { usePrintReceipt, whatsappLink } from '@/components/receipt'
 import { Badge, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, useToast } from '@/components/ui'
-import { api, errorText, fmtDateTime, fmtTime, todayStr, useApi } from '@/lib/client'
+import { api, errorText, fmtDate, fmtDateTime, fmtTime, todayStr, useApi } from '@/lib/client'
 import { ghs } from '@/lib/money'
 import { maskPhone, normalizePhone } from '@/lib/phone'
 import type { Receipt, SaleRow } from '@/lib/types'
@@ -62,6 +62,7 @@ export default function SalesPage() {
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {methods.map(m => <Badge key={m} tone={m === 'cash' ? 'ok' : 'gold'}>{m === 'cash' ? 'Cash' : 'MoMo'}</Badge>)}
+                        {s.on_credit && s.status === 'paid' && <Badge tone="warn">Credit</Badge>}
                         {s.status === 'voided' && <Badge tone="bad">Voided</Badge>}
                       </div>
                     </button>
@@ -137,6 +138,12 @@ function SaleDetail({ id, onClose, onChanged }: { id: string | null; onClose: ()
               </div>
             ))}
           </dl>
+          {sale.debt && sale.status === 'paid' && (
+            <p className="mt-4 rounded-lg bg-[#FBEBD0] px-3 py-2.5 text-[14px] text-[#8A540C]">
+              {sale.debt.status === 'open' ? <>Sold on credit. <b>{ghs(sale.debt.amount - sale.debt.paid_amount)}</b> still to pay by {fmtDate(sale.debt.due_date)}.</>
+                : sale.debt.status === 'settled' ? 'Sold on credit and now fully paid.' : 'Sold on credit. The balance was written off.'}
+            </p>
+          )}
           {sale.status === 'voided' && (
             <p className="mt-4 rounded-lg bg-[#FBEAE7] px-3 py-2.5 text-[14px] text-bad">
               Voided{sale.void_reason ? `: ${sale.void_reason}` : ''}.{momo ? ' This was paid by Mobile Money: send the refund from the Paystack dashboard.' : ''}

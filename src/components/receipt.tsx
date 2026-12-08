@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { fmtDateTime } from '@/lib/client'
+import { fmtDate, fmtDateTime } from '@/lib/client'
 import { ghs } from '@/lib/money'
 import { intlPhone, maskPhone } from '@/lib/phone'
 import type { Receipt } from '@/lib/types'
@@ -49,6 +49,13 @@ export function ReceiptSlip({ receipt: r, copy }: { receipt: Receipt; copy?: boo
           )}
         </div>
       ))}
+      {r.debt && r.debt.status !== 'cancelled' && (
+        <div className="mt-1.5 border border-black px-1.5 py-1">
+          <Row l="BALANCE OWED" r={ghs(r.debt.amount - r.debt.paid_amount)} bold />
+          <Row l="Pay by" r={fmtDate(r.debt.due_date)} />
+          <div className="mt-3">Signature: ____________________</div>
+        </div>
+      )}
       {rule}
       <div className="text-center">{r.shop.receipt_footer}</div>
       {r.status === 'voided' && <div className="mt-2 border border-black py-1 text-center text-[14px] font-bold">*** VOIDED ***</div>}
@@ -91,7 +98,9 @@ export function receiptText(r: Receipt): string {
     '',
     ...(r.discount > 0 ? [`Discount: -${ghs(r.discount)}`] : []),
     `*Total: ${ghs(r.total)}*`,
-    r.payments.some(p => p.method === 'momo' && p.status === 'success') ? 'Paid by Mobile Money' : 'Paid in cash',
+    ...(r.debt && r.debt.status !== 'cancelled'
+      ? [`Paid now: ${ghs(r.total - r.debt.amount)}`, `*Balance owed: ${ghs(r.debt.amount - r.debt.paid_amount)}* (pay by ${fmtDate(r.debt.due_date)})`]
+      : [r.payments.some(p => p.method === 'momo' && p.status === 'success') ? 'Paid by Mobile Money' : 'Paid in cash']),
     '',
     r.shop.receipt_footer,
   ]

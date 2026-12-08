@@ -43,7 +43,7 @@ export const POST = route('sell', async ({ req, user }) => {
   await db().from('payments').update({ reference, momo_phone: phone }).eq('id', payment.id)
 
   try {
-    const charge = await chargeMomo({ phone, amount: sale.total, reference, saleId: sale.id })
+    const charge = await chargeMomo({ phone, amount: sale.total, reference, metadata: { pos_sale_id: sale.id } })
     return json({
       sale_id: sale.id,
       reference,

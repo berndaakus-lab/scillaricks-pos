@@ -7,6 +7,7 @@ export type Perm =
   | 'sales:all'   // see every sale, not just their own today
   | 'void'        // void a sale without anyone else's PIN
   | 'discount'    // give a discount
+  | 'credit'      // sell on credit, add old debts, undo a cash repayment
   | 'inventory'   // see stock, receive, adjust
   | 'products'    // add / edit products, prices, sizes
   | 'reports'     // dashboard
@@ -14,7 +15,7 @@ export type Perm =
   | 'staff'       // manage staff and PINs
   | 'settings'    // shop settings
 
-const MANAGER: Perm[] = ['sell', 'sales:all', 'void', 'discount', 'inventory', 'products', 'reports']
+const MANAGER: Perm[] = ['sell', 'sales:all', 'void', 'discount', 'credit', 'inventory', 'products', 'reports']
 
 export const ROLE_PERMS: Record<Role, readonly Perm[]> = {
   cashier: ['sell'],

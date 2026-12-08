@@ -19,6 +19,21 @@ export async function POST(req: NextRequest) {
   try {
     const event = JSON.parse(raw) as { event?: string; data?: { reference?: string } }
     const reference = event.data?.reference
+    // SCD- = a debtor paying off what they owe
+    if (event.event === 'charge.success' && typeof reference === 'string' && reference.startsWith('SCD-')) {
+      const { data: repayment } = await db().from('debt_repayments').select('id, amount, status').eq('reference', reference).maybeSingle()
+      if (repayment && repayment.status !== 'success') {
+        const tx = await verifyTransaction(reference)
+        if (tx.status === 'success' && tx.amount === toPesewas(repayment.amount)) {
+          await rpc('confirm_repayment', { p_repayment: repayment.id })
+        } else {
+          await rpc('audit', {
+            p_actor: null, p_action: 'payment.webhook_mismatch', p_entity: 'repayment', p_entity_id: repayment.id,
+            p_meta: { reference, status: tx.status, paid: tx.amount, expected: toPesewas(repayment.amount) },
+          })
+        }
+      }
+    }
     if (event.event === 'charge.success' && typeof reference === 'string' && reference.startsWith('SCP-')) {
       const { data: payment } = await db()
         .from('payments').select('sale_id, sales!inner(total, status)').eq('reference', reference).maybeSingle()

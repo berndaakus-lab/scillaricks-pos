@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, MessageCircle, Printer, Smartphone } from 'lucide-react'
 import { Field, Keypad, Modal, Spinner } from './ui'
 import { usePrintReceipt, whatsappLink } from './receipt'
-import { api, errorText, newRef } from '@/lib/client'
+import { api, errorText, fmtDate, newRef } from '@/lib/client'
 import { ghs, round2 } from '@/lib/money'
 import { detectNetwork, NETWORK_LABEL, normalizePhone } from '@/lib/phone'
 import type { Receipt } from '@/lib/types'
@@ -119,13 +119,33 @@ export function CashModal({ open, total, payload, onClose, onDone }: {
 
 type Phase = 'form' | 'waiting' | 'failed'
 
-export function MomoModal({ open, total, payload, defaultPhone, onClose, onDone }: {
-  open: boolean; total: number; payload: SalePayload; defaultPhone: string
-  onClose: () => void; onDone: (r: Receipt) => void
+export type MomoState = { status: string; message?: string; requires_otp?: boolean; sale?: Receipt }
+
+/** How to start, follow and cancel one MoMo payment. Sales and debt repayments each provide their own. */
+export type MomoFlow = {
+  start: (phone: string, clientRef: string) => Promise<{ id: string; message?: string; requires_otp?: boolean }>
+  check: (id: string) => Promise<MomoState>
+  cancel: (id: string) => Promise<MomoState>
+  otp: (id: string, code: string) => Promise<{ message: string }>
+}
+
+export const saleMomoFlow = (payload: SalePayload): MomoFlow => ({
+  start: async (phone, client_ref) => {
+    const r = await api<{ sale_id: string; message?: string; requires_otp?: boolean }>('/api/payments/momo', { body: { ...payload, client_ref, phone } })
+    return { id: r.sale_id, message: r.message, requires_otp: r.requires_otp }
+  },
+  check: id => api<MomoState>(`/api/payments/momo/verify?sale_id=${id}`),
+  cancel: id => api<MomoState>('/api/payments/momo/verify', { body: { sale_id: id } }),
+  otp: (id, code) => api<{ message: string }>('/api/payments/momo/otp', { body: { sale_id: id, otp: code } }),
+})
+
+export function MomoModal({ open, total, flow, defaultPhone, onClose, onDone }: {
+  open: boolean; total: number; flow: MomoFlow; defaultPhone: string
+  onClose: () => void; onDone: (s: MomoState) => void
 }) {
   const [phone, setPhone] = useState('')
   const [phase, setPhase] = useState<Phase>('form')
-  const [saleId, setSaleId] = useState<string | null>(null)
+  const [paymentId, setPaymentId] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [needsOtp, setNeedsOtp] = useState(false)
   const [otp, setOtp] = useState('')
@@ -133,10 +153,15 @@ export function MomoModal({ open, total, payload, defaultPhone, onClose, onDone 
   const [elapsed, setElapsed] = useState(0)
   const ref = useRef(newRef())
   const alive = useRef(false)
+  // latest callbacks without restarting the poll every time the parent re-renders
+  const flowRef = useRef(flow)
+  const doneRef = useRef(onDone)
+  flowRef.current = flow
+  doneRef.current = onDone
 
   useEffect(() => {
     if (!open) return
-    setPhone(defaultPhone); setPhase('form'); setSaleId(null); setMessage(null); setNeedsOtp(false); setOtp('')
+    setPhone(defaultPhone); setPhase('form'); setPaymentId(null); setMessage(null); setNeedsOtp(false); setOtp('')
     setBusy(false); setElapsed(0); ref.current = newRef()
   }, [open, defaultPhone])
 
@@ -144,7 +169,7 @@ export function MomoModal({ open, total, payload, defaultPhone, onClose, onDone 
 
   // Poll Paystack (through our server) every 3 s while the customer approves on their phone.
   useEffect(() => {
-    if (!open || phase !== 'waiting' || !saleId) return
+    if (!open || phase !== 'waiting' || !paymentId) return
     alive.current = true
     const started = Date.now()
     const tick = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000)
@@ -152,9 +177,9 @@ export function MomoModal({ open, total, payload, defaultPhone, onClose, onDone 
 
     const poll = async () => {
       try {
-        const r = await api<{ status: string; message?: string; requires_otp?: boolean; sale?: Receipt }>(`/api/payments/momo/verify?sale_id=${saleId}`)
+        const r = await flowRef.current.check(paymentId)
         if (!alive.current) return
-        if (r.status === 'success' && r.sale) { onDone(r.sale); return }
+        if (r.status === 'success') { doneRef.current(r); return }
         if (r.status === 'failed') { setMessage(r.message ?? 'The payment did not go through.'); setPhase('failed'); return }
         setNeedsOtp(!!r.requires_otp)
         if (r.message) setMessage(r.message)
@@ -165,39 +190,37 @@ export function MomoModal({ open, total, payload, defaultPhone, onClose, onDone 
     }
     timer = setTimeout(poll, 2500)
     return () => { alive.current = false; clearTimeout(timer); clearInterval(tick) }
-  }, [open, phase, saleId, onDone])
+  }, [open, phase, paymentId])
 
   async function send() {
     if (!clean || busy) return
     setBusy(true); setMessage(null)
     try {
-      const r = await api<{ sale_id: string; status: string; message?: string; requires_otp?: boolean }>('/api/payments/momo', {
-        body: { ...payload, client_ref: ref.current, phone: clean },
-      })
-      setSaleId(r.sale_id); setNeedsOtp(!!r.requires_otp); setMessage(r.message ?? null); setPhase('waiting')
+      const r = await flowRef.current.start(clean, ref.current)
+      setPaymentId(r.id); setNeedsOtp(!!r.requires_otp); setMessage(r.message ?? null); setPhase('waiting')
     } catch (e) { setMessage(errorText(e)) } finally { setBusy(false) }
   }
 
   async function submitOtp() {
-    if (!saleId || otp.length < 4) return
+    if (!paymentId || otp.length < 4) return
     setBusy(true)
     try {
-      const r = await api<{ message: string }>('/api/payments/momo/otp', { body: { sale_id: saleId, otp } })
+      const r = await flowRef.current.otp(paymentId, otp)
       setMessage(r.message); setNeedsOtp(false); setOtp('')
     } catch (e) { setMessage(errorText(e)) } finally { setBusy(false) }
   }
 
   async function cancel() {
-    if (!saleId) { onClose(); return }
+    if (!paymentId) { onClose(); return }
     setBusy(true); alive.current = false
     try {
-      const r = await api<{ status: string; message?: string; sale?: Receipt }>('/api/payments/momo/verify', { body: { sale_id: saleId } })
-      if (r.status === 'success' && r.sale) { onDone(r.sale); return } // they paid at the last second
+      const r = await flowRef.current.cancel(paymentId)
+      if (r.status === 'success') { doneRef.current(r); return } // they paid at the last second
       onClose()
     } catch (e) { setMessage(errorText(e)); setBusy(false) }
   }
 
-  function retry() { ref.current = newRef(); setPhase('form'); setSaleId(null); setMessage(null); setNeedsOtp(false); setElapsed(0) }
+  function retry() { ref.current = newRef(); setPhase('form'); setPaymentId(null); setMessage(null); setNeedsOtp(false); setElapsed(0) }
 
   const network = clean ? NETWORK_LABEL[detectNetwork(clean)] : null
 
@@ -279,6 +302,7 @@ export function SaleComplete({ receipt, onNew }: { receipt: Receipt | null; onNe
 
   if (!receipt) return null
   const cash = receipt.payments.find(p => p.method === 'cash' && p.status === 'success')
+  const owed = receipt.debt ? receipt.debt.amount - receipt.debt.paid_amount : 0
   const wa = normalizePhone(waPhone)
 
   return (
@@ -294,10 +318,18 @@ export function SaleComplete({ receipt, onNew }: { receipt: Receipt | null; onNe
               <div className="label !mb-0.5">Total</div>
               <div className="font-display text-[28px] font-semibold leading-none">{ghs(receipt.total)}</div>
             </div>
-            <div className={`rounded-xl px-4 py-3 ${cash ? 'bg-cash-soft' : 'bg-momo-soft'}`}>
-              <div className="label !mb-0.5">{cash ? 'Change given' : 'Paid by'}</div>
-              <div className="font-display text-[28px] font-semibold leading-none">{cash ? ghs(cash.change_given ?? 0) : 'MoMo'}</div>
-            </div>
+            {receipt.debt ? (
+              <div className="rounded-xl bg-[#FBEBD0] px-4 py-3">
+                <div className="label !mb-0.5">To pay later</div>
+                <div className="font-display text-[28px] font-semibold leading-none">{ghs(owed)}</div>
+                <div className="mt-1 text-[12px] text-ink-500">by {fmtDate(receipt.debt.due_date)}</div>
+              </div>
+            ) : (
+              <div className={`rounded-xl px-4 py-3 ${cash ? 'bg-cash-soft' : 'bg-momo-soft'}`}>
+                <div className="label !mb-0.5">{cash ? 'Change given' : 'Paid by'}</div>
+                <div className="font-display text-[28px] font-semibold leading-none">{cash ? ghs(cash.change_given ?? 0) : 'MoMo'}</div>
+              </div>
+            )}
           </div>
         </div>
 

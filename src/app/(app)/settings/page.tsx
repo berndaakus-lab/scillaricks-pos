@@ -21,6 +21,7 @@ function SettingsForm({ shop }: { shop: ShopInfo }) {
   const [f, setF] = useState({
     shop_name: shop.shop_name, address: shop.address ?? '', phone: shop.phone ?? '', receipt_footer: shop.receipt_footer,
     allow_negative_stock: shop.allow_negative_stock, idle_lock_minutes: String(shop.idle_lock_minutes),
+    credit_days: String(shop.credit_days), credit_limit: shop.credit_limit ? String(shop.credit_limit) : '',
   })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -32,6 +33,7 @@ function SettingsForm({ shop }: { shop: ShopInfo }) {
       await api('/api/settings', { method: 'PATCH', body: {
         shop_name: f.shop_name, address: f.address || null, phone: f.phone || null, receipt_footer: f.receipt_footer,
         allow_negative_stock: f.allow_negative_stock, idle_lock_minutes: Number(f.idle_lock_minutes),
+        credit_days: Number(f.credit_days), credit_limit: Number(f.credit_limit || 0),
       } })
       toast('Settings saved.', 'ok')
     } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
@@ -59,8 +61,18 @@ function SettingsForm({ shop }: { shop: ShopInfo }) {
         </label>
       </section>
 
+      <section className="card space-y-4 p-5">
+        <h2 className="font-display text-[24px] font-semibold">Credit (pay later)</h2>
+        <Field label="Days to pay" hint="The pay-by date suggested on a credit sale.">
+          <input className="input w-28" inputMode="numeric" value={f.credit_days} onChange={e => set('credit_days', e.target.value.replace(/\D/g, ''))} />
+        </Field>
+        <Field label="Most one person can owe (GH₵)" hint="Leave empty for no limit.">
+          <input className="input w-40" inputMode="decimal" value={f.credit_limit} onChange={e => set('credit_limit', e.target.value.replace(/[^0-9.]/g, ''))} placeholder="No limit" />
+        </Field>
+      </section>
+
       {err && <p role="alert" className="text-[14px] font-medium text-bad">{err}</p>}
-      <button onClick={save} disabled={busy || !f.shop_name.trim() || !f.idle_lock_minutes} className="btn-primary w-full">{busy ? <Spinner /> : 'Save settings'}</button>
+      <button onClick={save} disabled={busy || !f.shop_name.trim() || !f.idle_lock_minutes || !(Number(f.credit_days) >= 1)} className="btn-primary w-full">{busy ? <Spinner /> : 'Save settings'}</button>
     </div>
   )
 }

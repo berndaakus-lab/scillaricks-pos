@@ -54,7 +54,7 @@ export default function DrawerPage() {
             <div><p className="font-display text-[24px] font-semibold leading-none">Drawer is open</p><p className="mt-1 text-[14px] text-ink-400">Since {fmtDateTime(s.opened_at)}</p></div></div>
           <dl className="divide-y divide-line rounded-xl border border-line text-[15px]">
             <div className="flex justify-between px-4 py-3"><dt className="text-ink-500">Opening cash</dt><dd className="font-semibold">{ghs(s.opening_float)}</dd></div>
-            <div className="flex justify-between px-4 py-3"><dt className="text-ink-500">Cash sales since</dt><dd className="font-semibold">{ghs(data.cash_sales)}</dd></div>
+            <div className="flex justify-between px-4 py-3"><dt className="text-ink-500">Cash taken since (sales and debts)</dt><dd className="font-semibold">{ghs(data.cash_sales)}</dd></div>
             <div className="flex justify-between bg-paper px-4 py-3"><dt className="font-semibold">Should be in the drawer</dt><dd className="font-display text-[24px] font-semibold leading-none">{ghs(data.expected_cash)}</dd></div>
           </dl>
           <p className="mt-2 text-[12.5px] text-ink-400">Mobile Money is not counted here, it goes straight to your account.</p>
