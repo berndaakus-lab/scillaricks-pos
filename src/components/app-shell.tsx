@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { BarChart3, Banknote, Ellipsis, Boxes, ClipboardList, Lock, Settings, ShoppingBag, Sparkles, Users, KeyRound, type LucideIcon } from 'lucide-react'
+import { BarChart3, Banknote, Ellipsis, HandCoins, Boxes, ClipboardList, Lock, Settings, ShoppingBag, Sparkles, Users, KeyRound, type LucideIcon } from 'lucide-react'
 import { SessionCtx } from './session-context'
 import { InstallButton } from './install-app'
 import { Field, Modal, Spinner, useToast } from './ui'
@@ -16,6 +16,7 @@ const NAV: Item[] = [
   { href: '/sell', label: 'Sell', icon: ShoppingBag, perm: 'sell' },
   { href: '/sales', label: 'Sales', icon: ClipboardList, perm: 'sell' },
   { href: '/inventory', label: 'Stock', icon: Boxes, perm: 'inventory' },
+  { href: '/debts', label: 'Debtors', icon: HandCoins, perm: 'sell' },
   { href: '/dashboard', label: 'Reports', icon: BarChart3, perm: 'reports' },
   { href: '/products', label: 'Products', icon: Sparkles, perm: 'products' },
   { href: '/drawer', label: 'Drawer', icon: Banknote, perm: 'sell' },
@@ -67,7 +68,7 @@ export function AppShell({ user, shop, children }: { user: User; shop: ShopInfo;
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/mark.png" alt="" width={56} height={56} className="h-14 w-14" />
           </Link>
-          <nav className="flex w-full flex-1 flex-col gap-1 overflow-y-auto px-2" aria-label="Main">
+          <nav className="no-scrollbar flex w-full flex-1 flex-col gap-0.5 overflow-y-auto px-2" aria-label="Main">
             {items.map(i => <RailLink key={i.href} item={i} active={path.startsWith(i.href)} badge={i.href === '/inventory' ? lowCount : 0} />)}
           </nav>
           <button onClick={() => setMenu(true)} aria-label="Account"
@@ -144,7 +145,7 @@ const tabClass = (active: boolean) =>
 function RailLink({ item, active, badge }: { item: Item; active: boolean; badge: number }) {
   return (
     <Link href={item.href} aria-current={active ? 'page' : undefined}
-      className={`relative flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-[11.5px] font-medium transition
+      className={`relative flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11.5px] font-medium transition
         ${active ? 'bg-ink-800 text-gold-300' : 'text-ink-300 hover:bg-ink-900 hover:text-ivory'}`}>
       {active && <span className="absolute left-[-8px] top-3 h-7 w-[3px] rounded-r bg-gold" />}
       <item.icon size={22} strokeWidth={1.7} />

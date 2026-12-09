@@ -12,7 +12,7 @@ const body = z.object({
 
 // Voiding puts the bottles back on the shelf. Owner/manager can do it directly;
 // a cashier needs an owner's or manager's PIN typed on their screen.
-// MoMo money is NOT returned automatically: refund it from the Paystack dashboard.
+// MoMo money is NOT returned automatically: send it back from the shop's MoMo phone.
 export const POST = route('sell', async ({ req, user, params }) => {
   const id = uuid.parse(params.id)
   const { reason, manager_pin } = await readJson(req, body)

@@ -8,7 +8,7 @@
 -- DELETED
 --   sales, sale items, payments, receipt numbers (the next receipt is -001 again)
 --   cash drawer shifts
---   customers
+--   customers, and with them all debts and debt payments
 --   stock history (stock_movements) and goods received (purchases), suppliers
 --   products and their sizes (so every size goes, with its stock)
 --   login attempt log

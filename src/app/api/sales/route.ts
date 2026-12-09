@@ -65,5 +65,12 @@ export const GET = route('sell', async ({ req, user }) => {
     q = ids.length ? q.or(`receipt_no.ilike.%${term}%,customer_id.in.(${ids.join(',')})`) : q.ilike('receipt_no', `%${term}%`)
   }
 
-  return json({ sales: must(await q) as unknown as SaleRow[], date })
+  const sales = must(await q) as unknown as SaleRow[]
+  // Mark credit sales. A separate, forgiving query: the list still works without migration 005.
+  if (sales.length) {
+    const { data: debts } = await db().from('debts').select('sale_id').in('sale_id', sales.map(s => s.id))
+    const owed = new Set((debts ?? []).map(d => d.sale_id as string))
+    for (const s of sales) s.on_credit = owed.has(s.id)
+  }
+  return json({ sales, date })
 })

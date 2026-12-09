@@ -29,6 +29,14 @@ const DB_MESSAGES: Record<string, [number, string]> = {
   SHIFT_ALREADY_OPEN:  [409, 'You already have a cash drawer open.'],
   NO_OPEN_SHIFT:       [409, 'There is no open cash drawer to close.'],
   NOTHING_TO_RECEIVE:  [400, 'Add at least one item to receive.'],
+  CREDIT_NEEDS_CUSTOMER: [400, 'A credit sale needs the customer\'s name and phone number.'],
+  INVALID_DUE_DATE:    [400, 'Choose a pay-by date from today up to one year ahead.'],
+  DEPOSIT_TOO_BIG:     [400, 'The amount paid now must be less than the total. If they are paying it all, use Cash.'],
+  DEBT_HAS_PAYMENTS:   [409, 'The customer has already paid part of this debt, so the sale cannot be voided. Undo the cash payments first.'],
+  CANNOT_REVERSE:      [409, 'That payment can no longer be undone.'],
+  MOMO_REFERENCE:      [400, 'Enter the transaction ID from the MoMo message (6 to 40 letters and numbers).'],
+  REFERENCE_USED:      [409, 'That transaction ID was already used. Check the MoMo message again.'],
+  CANNOT_WRITE_OFF:    [409, 'This debt is already closed.'],
 }
 
 // Unique-index names → friendly text.
@@ -63,6 +71,14 @@ export function errorResponse(err: unknown) {
     }, 409)
   }
 
+  // CREDIT_LIMIT:<owes now>:<limit>   and   OVERPAY:<owes now>
+  const limit = msg.match(/CREDIT_LIMIT:([\d.]+):([\d.]+)/)
+  if (limit) {
+    return json({ message: `Over the credit limit. They already owe GH₵${limit[1]} and the limit is GH₵${limit[2]}.`, code: 'CREDIT_LIMIT' }, 409)
+  }
+  const over = msg.match(/OVERPAY:([\d.]+)/)
+  if (over) return json({ message: `Enter an amount from 1 pesewa up to GH₵${over[1]}, which is what they owe.`, code: 'OVERPAY' }, 400)
+
   const key = Object.keys(DB_MESSAGES).find(k => msg.includes(k))
   if (key) {
     const [status, message] = DB_MESSAGES[key]
@@ -86,7 +102,7 @@ export function errorResponse(err: unknown) {
   }
   if (/Could not find the function|schema cache|does not exist/i.test(msg)) {
     console.error('[pos] database not migrated:', msg)
-    return json({ message: 'The database is missing tables or functions. Run every file in supabase/migrations in order (001 to 004).', code: 'DB_NOT_MIGRATED' }, 500)
+    return json({ message: 'The database is missing tables or functions. Run every file in supabase/migrations in order (001 to 006).', code: 'DB_NOT_MIGRATED' }, 500)
   }
 
   // Never leak internals (table names, SQL) to the browser. Details stay in the server log.

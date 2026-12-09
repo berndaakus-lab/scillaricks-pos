@@ -3,7 +3,7 @@ const isDev = process.env.NODE_ENV !== 'production'
 // Content-Security-Policy. Next.js injects small inline bootstrap scripts, so
 // script-src needs 'unsafe-inline'; everything else is locked to our own origin.
 // The browser only talks to this app. The one exception is loading public product photos
-// from Supabase Storage (img-src below); it never calls Supabase's API or Paystack directly.
+// from Supabase Storage (img-src below); it never calls Supabase's API directly.
 // Product photos are public files in Supabase Storage; allow exactly that origin for images.
 let storageOrigin = ''
 try { if (process.env.SUPABASE_URL) storageOrigin = new URL(process.env.SUPABASE_URL).origin } catch { /* not set yet */ }

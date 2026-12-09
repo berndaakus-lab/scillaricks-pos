@@ -27,6 +27,10 @@ export async function GET() {
   checks.functions = fn.error ? why(fn.error) : 'ok'
   const login = await db().rpc('pin_policy_ok', { p_role: 'owner', p_pin: '482916' })
   checks.login_function = login.error ? why(login.error) : 'ok'
+  const debts = await db().from('debts').select('id').limit(1)
+  checks.debtors = debts.error ? 'not set up: run 005_debtors.sql' : 'ok'
+  const momo = await db().from('settings').select('momo_number').limit(1)
+  checks.momo = momo.error ? 'not set up: run 006_manual_momo.sql' : 'ok'
   const ok = Object.values(checks).every(v => v === 'ok')
   return json({ ok, checks }, ok ? 200 : 503)
 }

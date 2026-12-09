@@ -1,12 +1,13 @@
 'use client'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Minus, Plus, Search, ShoppingBag, Trash2, X, Banknote, Smartphone, UserRound, Percent } from 'lucide-react'
+import { ArrowLeft, HandCoins, Minus, Plus, Search, ShoppingBag, Trash2, X, Banknote, Smartphone, UserRound, Percent } from 'lucide-react'
 import { useSession } from '@/components/session-context'
 import { CashModal, MomoModal, SaleComplete, type SalePayload } from '@/components/pay-modals'
+import { CreditModal } from '@/components/credit-modal'
 import { Thumb } from '@/components/product-image'
 import { BigNumber, Empty, ErrorBox, Spinner, useToast } from '@/components/ui'
-import { useApi } from '@/lib/client'
+import { api, useApi } from '@/lib/client'
 import { ghs, ghsShort, round2 } from '@/lib/money'
 import { normalizePhone } from '@/lib/phone'
 import type { CatalogProduct, CatalogVariant, Category, Receipt } from '@/lib/types'
@@ -27,7 +28,7 @@ export default function SellPage() {
   const [custPhone, setCustPhone] = useState('')
   const [custName, setCustName] = useState('')
   const [optIn, setOptIn] = useState(false)
-  const [paying, setPaying] = useState<'cash' | 'momo' | null>(null)
+  const [paying, setPaying] = useState<'cash' | 'momo' | 'credit' | null>(null)
   const [done, setDone] = useState<Receipt | null>(null)
   const search = useRef<HTMLInputElement>(null)
 
@@ -92,7 +93,7 @@ export default function SellPage() {
     customer: custPhone.trim() ? { phone: custPhone.trim(), name: custName.trim() || undefined, opt_in: optIn } : undefined,
   }
 
-  function startPay(method: 'cash' | 'momo') {
+  function startPay(method: 'cash' | 'momo' | 'credit') {
     if (custPhone.trim() && !customerPhone) { toast('The customer phone number is not valid. Fix it or clear it.', 'bad'); setCartOpen(true); return }
     setPaying(method)
   }
@@ -177,7 +178,10 @@ export default function SellPage() {
       )}
 
       <CashModal open={paying === 'cash'} total={total} payload={payload} onClose={() => setPaying(null)} onDone={finished} />
-      <MomoModal open={paying === 'momo'} total={total} payload={payload} defaultPhone={custPhone} onClose={() => setPaying(null)} onDone={finished} />
+      <MomoModal open={paying === 'momo'} total={total} onClose={() => setPaying(null)}
+        onConfirm={async (reference, client_ref) => finished((await api<{ sale: Receipt }>('/api/sales/momo', { body: { ...payload, reference, client_ref } })).sale)} />
+      <CreditModal open={paying === 'credit'} total={total} payload={payload} creditDays={shop.credit_days} needsPin={!can('credit')}
+        defaultPhone={custPhone} defaultName={custName} onClose={() => setPaying(null)} onDone={finished} />
       <SaleComplete receipt={done} onNew={newSale} />
     </div>
   )
@@ -233,7 +237,7 @@ type CartProps = {
   discValue: string; setDiscValue: (v: string) => void
   custPhone: string; setCustPhone: (v: string) => void; custName: string; setCustName: (v: string) => void
   optIn: boolean; setOptIn: (v: boolean) => void
-  onPay: (m: 'cash' | 'momo') => void
+  onPay: (m: 'cash' | 'momo' | 'credit') => void
 }
 
 function CartPanel(p: CartProps & { showTitle?: boolean }) {
@@ -336,6 +340,9 @@ function CartPanel(p: CartProps & { showTitle?: boolean }) {
             <Smartphone size={22} /> MoMo
           </button>
         </div>
+        <button onClick={() => p.onPay('credit')} disabled={empty || p.total <= 0} className="btn-quiet mt-2.5 w-full">
+          <HandCoins size={18} /> Pay later (credit)
+        </button>
       </div>
     </>
   )

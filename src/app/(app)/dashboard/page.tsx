@@ -45,6 +45,21 @@ export default function DashboardPage() {
             <Kpi label="Voided" value={ghs(r.voids.total)} sub={`${r.voids.count} sale${r.voids.count === 1 ? '' : 's'}`} tone={r.voids.count ? 'bad' : undefined} />
           </div>
 
+          {r.credit && (r.credit.owed_now > 0 || r.credit.given > 0 || r.credit.collected > 0) && (
+            <section className="card min-w-0 p-5">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-display text-[24px] font-semibold">Credit</h2>
+                <Link href="/debts" className="text-[14px] font-semibold text-gold-700 underline underline-offset-2">Open debtors</Link>
+              </div>
+              <dl className="mt-3 grid grid-cols-1 gap-x-6 text-[14.5px] sm:grid-cols-3">
+                <div className="flex justify-between gap-3 py-1.5 sm:block"><dt className="text-ink-500">Sold on credit</dt><dd className="font-semibold sm:text-[18px]">{ghs(r.credit.given)}</dd></div>
+                <div className="flex justify-between gap-3 py-1.5 sm:block"><dt className="text-ink-500">Debt money collected</dt><dd className="font-semibold text-cash sm:text-[18px]">{ghs(r.credit.collected)}</dd></div>
+                <div className="flex justify-between gap-3 py-1.5 sm:block"><dt className="text-ink-500">Owed to you now</dt><dd className="font-semibold sm:text-[18px]">{ghs(r.credit.owed_now)}{r.credit.overdue_now > 0 && <span className="block text-[12.5px] font-medium text-bad">{ghs(r.credit.overdue_now)} late</span>}</dd></div>
+              </dl>
+              <p className="mt-2 border-t border-line pt-2 text-[12.5px] text-ink-400">Sales and profit above include credit sales, even before the customer has paid.</p>
+            </section>
+          )}
+
           <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
             <section className="card min-w-0 p-5">
               <h2 className="font-display text-[24px] font-semibold">{range === 'today' ? 'By payment type' : 'Daily sales'}</h2>
