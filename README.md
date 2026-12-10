@@ -2,7 +2,7 @@
 
 Point of sale for Scillarick's Perfumery. A Next.js (App Router) + Supabase app, installable as a PWA on a tablet.
 Built on the same ideas as the UG's Kitchen POS: PIN login, a stock **ledger**, low-stock alerts,
-idempotent sales, Mobile Money to the shop number, 80 mm receipts.
+idempotent sales, Mobile Money to the shop number, 58 mm or 80 mm receipts.
 
 **Till:** search or tap a size → **Cash** or **MoMo** → receipt (print / WhatsApp).
 **Back office:** stock & receiving, products & sizes, sales history with voids, reports, cash drawer, staff, settings.
@@ -48,7 +48,9 @@ There is no payment company involved, so there are no keys or webhooks to set up
 Deploy to Vercel (set the same three env vars: Supabase URL, service-role key, session secret). Open the site on the tablet in Chrome → ⋮ → **Install app** / **Add to Home screen**.
 It then opens full-screen like an app. The service worker only keeps the app shell, never sales data, so there is no stale money on screen; the till needs the internet to record sales.
 
-**Receipts:** the slip is 80 mm. On Android set the Bluetooth/USB thermal printer as the printing service and pick 80 mm paper once.
+**Receipts:** the slip prints on 58 mm or 80 mm thermal paper. Each device keeps its own choice: set **Receipt paper** on the
+sale-complete screen (80 mm until changed). On Android set the Bluetooth/USB thermal printer as the printing service and pick the
+same paper size once in the print dialog.
 "Print automatically after every sale" is a tick box on the sale-complete screen. **WhatsApp** opens a prefilled receipt to the customer's number (no third-party service involved).
 
 ## Roles

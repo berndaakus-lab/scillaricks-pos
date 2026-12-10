@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, MessageCircle, Printer } from 'lucide-react'
 import { Field, Keypad, Modal, Spinner } from './ui'
-import { usePrintReceipt, whatsappLink } from './receipt'
+import { getPaperWidth, savePaperWidth, usePrintReceipt, whatsappLink, type PaperWidth } from './receipt'
 import { useSession } from './session-context'
 import { api, errorText, fmtDate, newRef } from '@/lib/client'
 import { ghs, round2 } from '@/lib/money'
@@ -193,10 +193,11 @@ const AUTO_PRINT = 'sc_auto_print'
 export function SaleComplete({ receipt, onNew }: { receipt: Receipt | null; onNew: () => void }) {
   const { print, slip } = usePrintReceipt()
   const [auto, setAuto] = useState(false)
+  const [paper, setPaper] = useState<PaperWidth>(80)
   const [waPhone, setWaPhone] = useState('')
   const printed = useRef<string | null>(null)
 
-  useEffect(() => { setAuto(localStorage.getItem(AUTO_PRINT) === '1') }, [])
+  useEffect(() => { setAuto(localStorage.getItem(AUTO_PRINT) === '1'); setPaper(getPaperWidth()) }, [])
   useEffect(() => {
     if (receipt && auto && printed.current !== receipt.id) { printed.current = receipt.id; print(receipt) }
   }, [receipt, auto, print])
@@ -250,6 +251,14 @@ export function SaleComplete({ receipt, onNew }: { receipt: Receipt | null; onNe
             onChange={e => { setAuto(e.target.checked); localStorage.setItem(AUTO_PRINT, e.target.checked ? '1' : '0') }} />
           Print automatically after every sale
         </label>
+
+        <div className="mt-3 flex items-center gap-2 text-[14px] text-ink-500" role="group" aria-label="Receipt paper width on this device">
+          <span className="mr-1">Receipt paper</span>
+          {([58, 80] as const).map(w => (
+            <button key={w} type="button" className="chip" data-on={paper === w} aria-pressed={paper === w}
+              onClick={() => { setPaper(w); savePaperWidth(w) }}>{w} mm</button>
+          ))}
+        </div>
       </Modal>
       {slip}
     </>
