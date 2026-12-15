@@ -6,25 +6,39 @@ import { ghs } from '@/lib/money'
 import { intlPhone, maskPhone } from '@/lib/phone'
 import type { Receipt } from '@/lib/types'
 
+/** Width of the thermal paper in this device's printer. A per-device choice, like auto-print. */
+export type PaperWidth = 58 | 80
+const PAPER_KEY = 'sc_paper_width'
+
+/** 80 mm unless this device was set to 58 mm (also when storage is unavailable). */
+export function getPaperWidth(): PaperWidth {
+  try { return localStorage.getItem(PAPER_KEY) === '58' ? 58 : 80 } catch { return 80 }
+}
+
+export function savePaperWidth(w: PaperWidth) {
+  try { localStorage.setItem(PAPER_KEY, String(w)) } catch { /* not fatal: falls back to 80 mm */ }
+}
+
 const rule = <div className="my-1.5 border-t border-dashed border-black" />
 const Row = ({ l, r, bold }: { l: string; r: string; bold?: boolean }) => (
-  <div className={`flex justify-between gap-2 ${bold ? 'font-bold' : ''}`}><span>{l}</span><span className="whitespace-nowrap">{r}</span></div>
+  <div className={`flex justify-between gap-2 ${bold ? 'font-bold' : ''}`}><span className="min-w-0 break-words">{l}</span><span className="whitespace-nowrap">{r}</span></div>
 )
 
-/** The 80 mm thermal slip. Printed monochrome, so the name is set in type rather than the gold logo. */
-export function ReceiptSlip({ receipt: r, copy }: { receipt: Receipt; copy?: boolean }) {
+/** The thermal slip, 58 mm or 80 mm. Printed monochrome, so the name is set in type rather than the gold logo. */
+export function ReceiptSlip({ receipt: r, copy, paper = 80 }: { receipt: Receipt; copy?: boolean; paper?: PaperWidth }) {
   const paid = r.payments.filter(p => p.status === 'success')
   const when = r.paid_at ?? r.created_at
   return (
-    <div className="slip">
+    <div className={`slip slip-${paper}`}>
       <div className="text-center">
-        <div className="text-[15px] font-bold uppercase tracking-wider">{r.shop.shop_name}</div>
+        <div className="slip-title font-bold uppercase">{r.shop.shop_name}</div>
         {r.shop.address && <div>{r.shop.address}</div>}
         {r.shop.phone && <div>Tel {r.shop.phone}</div>}
       </div>
       {rule}
       <Row l="Receipt" r={r.receipt_no ?? '—'} bold />
       <Row l="Date" r={fmtDateTime(when)} />
+      {r.entered_at && <div>Entered late on {fmtDateTime(r.entered_at)}</div>}
       {r.cashier && <Row l="Served by" r={r.cashier.name} />}
       {r.customer && <Row l="Customer" r={[r.customer.name, maskPhone(r.customer.phone)].filter(Boolean).join(' ')} />}
       {rule}
@@ -36,7 +50,7 @@ export function ReceiptSlip({ receipt: r, copy }: { receipt: Receipt; copy?: boo
       ))}
       {rule}
       {r.discount > 0 && <><Row l="Subtotal" r={ghs(r.subtotal)} /><Row l="Discount" r={`-${ghs(r.discount)}`} /></>}
-      <div className="text-[14px]"><Row l="TOTAL" r={ghs(r.total)} bold /></div>
+      <div className="slip-total"><Row l="TOTAL" r={ghs(r.total)} bold /></div>
       {paid.map(p => (
         <div key={p.id}>
           {p.method === 'cash' ? (
@@ -47,7 +61,7 @@ export function ReceiptSlip({ receipt: r, copy }: { receipt: Receipt; copy?: boo
           ) : (
             <>
               <Row l="Mobile Money" r={ghs(p.amount)} />
-              {p.reference && <div>Ref: {p.reference.split('~')[0]}</div>}
+              {p.reference && <div className="break-all">Ref: {p.reference.split('~')[0]}</div>}
             </>
           )}
         </div>
@@ -56,7 +70,7 @@ export function ReceiptSlip({ receipt: r, copy }: { receipt: Receipt; copy?: boo
         <div className="mt-1.5 border border-black px-1.5 py-1">
           <Row l="BALANCE OWED" r={ghs(r.debt.amount - r.debt.paid_amount)} bold />
           <Row l="Pay by" r={fmtDate(r.debt.due_date)} />
-          <div className="mt-3">Signature: ____________________</div>
+          <div className="mt-3 flex items-end gap-1"><span>Signature:</span><span className="flex-1 border-b border-black" /></div>
         </div>
       )}
       {rule}
@@ -70,12 +84,14 @@ export function ReceiptSlip({ receipt: r, copy }: { receipt: Receipt; copy?: boo
 /**
  * Prints a receipt with window.print(). The slip is portalled to <body> so the print
  * stylesheet (globals.css) can hide everything else.
- * On the tablet, set the thermal printer as the default and choose 80 mm paper in the print dialog.
+ * The paper width (58 or 80 mm) is this device's setting; the matching @page size is injected
+ * with each job, because an @page rule cannot be switched by a class.
+ * On the device, set the thermal printer as the default and choose the same paper size in the print dialog.
  */
 export function usePrintReceipt() {
-  const [job, setJob] = useState<{ receipt: Receipt; copy: boolean; at: number } | null>(null)
+  const [job, setJob] = useState<{ receipt: Receipt; copy: boolean; paper: PaperWidth; at: number } | null>(null)
 
-  const print = useCallback((receipt: Receipt, copy = false) => setJob({ receipt, copy, at: Date.now() }), [])
+  const print = useCallback((receipt: Receipt, copy = false) => setJob({ receipt, copy, paper: getPaperWidth(), at: Date.now() }), [])
 
   useEffect(() => {
     if (!job) return
@@ -85,7 +101,12 @@ export function usePrintReceipt() {
   }, [job])
 
   const slip = job && typeof document !== 'undefined'
-    ? createPortal(<div id="print-root"><ReceiptSlip receipt={job.receipt} copy={job.copy} /></div>, document.body)
+    ? createPortal(
+        <div id="print-root">
+          <style>{`@page { size: ${job.paper}mm auto; margin: 0; }`}</style>
+          <ReceiptSlip receipt={job.receipt} copy={job.copy} paper={job.paper} />
+        </div>,
+        document.body)
     : null
   return { print, slip }
 }

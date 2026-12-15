@@ -81,6 +81,8 @@ export type SaleDetail = {
   payments: Payment[]
   customer: { name: string | null; phone: string } | null
   cashier: { name: string } | null
+  /** Set only for a sale entered late: when it was really keyed in. `paid_at` is the day it happened. */
+  entered_at?: string | null
 }
 
 /** A sale plus the shop's details: everything needed to print or send a receipt. */

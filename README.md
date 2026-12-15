@@ -2,7 +2,7 @@
 
 Point of sale for Scillarick's Perfumery. A Next.js (App Router) + Supabase app, installable as a PWA on a tablet.
 Built on the same ideas as the UG's Kitchen POS: PIN login, a stock **ledger**, low-stock alerts,
-idempotent sales, Mobile Money to the shop number, 80 mm receipts.
+idempotent sales, Mobile Money to the shop number, 58 mm or 80 mm receipts.
 
 **Till:** search or tap a size → **Cash** or **MoMo** → receipt (print / WhatsApp).
 **Back office:** stock & receiving, products & sizes, sales history with voids, reports, cash drawer, staff, settings.
@@ -17,7 +17,8 @@ idempotent sales, Mobile Money to the shop number, 80 mm receipts.
    4. `supabase/migrations/004_product_images.sql` — photo column and the `product-images` storage bucket
    5. `supabase/migrations/005_debtors.sql` — pay-later sales, debtors and repayments
    6. `supabase/migrations/006_manual_momo.sql` — the shop MoMo number and transaction IDs
-   7. *(optional)* `supabase/seed.sql` — starter categories and three sample perfumes
+   7. `supabase/migrations/007_late_sales.sql` — enter a forgotten sale on its real day (owner only). **Run it before deploying the matching app version.**
+   8. *(optional)* `supabase/seed.sql` — starter categories and three sample perfumes
 3. Copy `.env.example` to `.env.local` and fill it in (Project settings → API for the URL and the **service_role** key).
 
 ```powershell
@@ -48,7 +49,9 @@ There is no payment company involved, so there are no keys or webhooks to set up
 Deploy to Vercel (set the same three env vars: Supabase URL, service-role key, session secret). Open the site on the tablet in Chrome → ⋮ → **Install app** / **Add to Home screen**.
 It then opens full-screen like an app. The service worker only keeps the app shell, never sales data, so there is no stale money on screen; the till needs the internet to record sales.
 
-**Receipts:** the slip is 80 mm. On Android set the Bluetooth/USB thermal printer as the printing service and pick 80 mm paper once.
+**Receipts:** the slip prints on 58 mm or 80 mm thermal paper. Each device keeps its own choice: set **Receipt paper** on the
+sale-complete screen (80 mm until changed). On Android set the Bluetooth/USB thermal printer as the printing service and pick the
+same paper size once in the print dialog.
 "Print automatically after every sale" is a tick box on the sale-complete screen. **WhatsApp** opens a prefilled receipt to the customer's number (no third-party service involved).
 
 ## Roles
@@ -78,6 +81,14 @@ Stock is a ledger (`stock_movements`) plus a running balance on each size. A sal
 receiving adds (and updates the weighted-average cost), counts/damage/returns/corrections adjust. Every size has a warning level;
 "Running low" and "Sold out" show on the till tiles, the Stock page, the badge on the Stock tab and the Reports page.
 The till refuses to sell more than is in stock unless you turn that off in Settings (handy while you are still typing in your opening stock).
+
+## Forgot to ring up a day? (owner only)
+
+On the till, tick **This sale happened on an earlier day**, pick the day (up to 14 days back, not today) and a time, then take **Cash** or **MoMo** as usual.
+- The sale counts on that day in Sales and Reports. The receipt shows that day and "Entered late on …". The receipt number is the one issued when it was keyed in (no gaps).
+- Stock comes off when you key it in. Cash is **not** added to today's cash drawer (yesterday's drawer was already counted), so today's count is not thrown off.
+- Not available for credit sales. A late sale can be moved only within an hour of entering it, and each one is written to the audit log (`sale.backdate`).
+- The tick stays on until you untick it, so you can enter several in a row. The cart and the pay buttons show the day while it is on.
 
 ## Debtors (pay later)
 

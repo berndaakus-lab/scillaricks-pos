@@ -1,6 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
-import { db, must } from './supabase-admin'
+import { db, must, rpc } from './supabase-admin'
 import { ApiError } from './errors'
 import { normalizePhone } from './phone'
 import { can } from './permissions'
@@ -51,7 +51,36 @@ export async function toReceipt(sale: RawSale): Promise<Receipt> {
   const { cashier_id: _omit, ...rest } = sale
   // Looked up on its own so ordinary sales still load if migration 005 is missing.
   const { data: debt } = await db().from('debts').select('amount, paid_amount, due_date, status').eq('sale_id', sale.id).maybeSingle()
-  return { ...rest, shop: await getShop(), debt: (debt as SaleDebt | null) ?? null }
+  // Same for sales entered late (migration 007): when it was really keyed in, or null.
+  const { data: late } = await db().from('sales').select('entered_at').eq('id', sale.id).maybeSingle()
+  return {
+    ...rest, shop: await getShop(), debt: (debt as SaleDebt | null) ?? null,
+    entered_at: (late as { entered_at: string | null } | null)?.entered_at ?? null,
+  }
+}
+
+// ── a sale rung up for an earlier day (owner only, migration 007) ─────────
+
+/** "2026-12-14T18:00": the day and time (Ghana time) the sale really happened. */
+export const lateSaleAtSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Enter a valid date and time.').optional()
+
+/**
+ * Checks the permission and the date BEFORE anything is created, so a bad request never leaves a sale
+ * behind. Returns the time as an ISO string, or null for an ordinary sale.
+ */
+export async function lateSaleTime(user: SessionUser, saleAt: string | undefined): Promise<string | null> {
+  if (!saleAt) return null
+  if (!can(user, 'backdate')) throw new ApiError(403, 'Only the owner can enter a sale for an earlier day.', 'FORBIDDEN')
+  const when = new Date(`${saleAt}:00Z`) // Ghana is UTC+0, so this is shop time
+  if (Number.isNaN(when.getTime())) throw new ApiError(400, 'Enter a valid date and time.', 'INVALID_SALE_DATE')
+  const iso = when.toISOString()
+  await rpc('check_sale_date', { p_when: iso })
+  return iso
+}
+
+/** Moves the just-created sale to its real day. Safe to repeat: a retry with the same date does nothing. */
+export async function dateLateSale(saleId: string, user: SessionUser, when: string | null) {
+  if (when) await rpc('backdate_sale', { p_sale: saleId, p_when: when, p_actor: user.id })
 }
 
 // ── request pieces shared by the cash and MoMo routes ────────────────────

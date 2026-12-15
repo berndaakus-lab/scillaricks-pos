@@ -117,6 +117,7 @@ function SaleDetail({ id, onClose, onChanged }: { id: string | null; onClose: ()
             <span>{fmtDateTime(sale.paid_at ?? sale.created_at)}</span>
             {sale.cashier && <span>· {sale.cashier.name}</span>}
             {sale.status === 'voided' && <Badge tone="bad">Voided</Badge>}
+            {sale.entered_at && <span className="w-full text-[13px] text-ink-400">Entered late on {fmtDateTime(sale.entered_at)}</span>}
           </div>
           <ul className="divide-y divide-line rounded-xl border border-line">
             {sale.items.map(i => (

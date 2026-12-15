@@ -3,7 +3,7 @@ import { readJson, route } from '@/lib/api'
 import { ApiError, json } from '@/lib/errors'
 import { db, must, rpc } from '@/lib/supabase-admin'
 import { can } from '@/lib/permissions'
-import { assertCanDiscount, cartSchema, customerArgs, customerSchema, loadSale, toReceipt, uuid } from '@/lib/sales'
+import { assertCanDiscount, cartSchema, customerArgs, customerSchema, dateLateSale, lateSaleAtSchema, lateSaleTime, loadSale, toReceipt, uuid } from '@/lib/sales'
 import type { SaleRow } from '@/lib/types'
 
 const cashSale = z.object({
@@ -13,6 +13,7 @@ const cashSale = z.object({
   tendered: z.number().positive().max(10_000_000),
   customer: customerSchema,
   note: z.string().trim().max(200).optional(),
+  sale_at: lateSaleAtSchema,                          // owner only: the sale happened on an earlier day
 })
 
 // Take a cash sale. Prices and stock are decided in the database, never by the browser.
@@ -20,12 +21,14 @@ export const POST = route('sell', async ({ req, user }) => {
   const b = await readJson(req, cashSale)
   assertCanDiscount(user, b.discount)
   const c = customerArgs(b.customer)
+  const when = await lateSaleTime(user, b.sale_at)
 
   const saleId = await rpc<string>('create_sale', {
     p_cashier: user.id, p_client_ref: b.client_ref, p_items: b.items, p_discount: b.discount,
     p_customer_phone: c.phone, p_customer_name: c.name, p_opt_in: c.opt_in,
     p_method: 'cash', p_tendered: b.tendered, p_status: 'paid', p_note: b.note ?? null,
   })
+  await dateLateSale(saleId, user, when)
   const sale = await loadSale(saleId)
   if (!sale) throw new ApiError(500, 'The sale was saved but could not be loaded.')
   return json({ sale: await toReceipt(sale) }, 201)

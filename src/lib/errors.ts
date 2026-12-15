@@ -37,6 +37,8 @@ const DB_MESSAGES: Record<string, [number, string]> = {
   MOMO_REFERENCE:      [400, 'Enter the transaction ID from the MoMo message (6 to 40 letters and numbers).'],
   REFERENCE_USED:      [409, 'That transaction ID was already used. Check the MoMo message again.'],
   CANNOT_WRITE_OFF:    [409, 'This debt is already closed.'],
+  INVALID_SALE_DATE:   [400, 'Choose a day before today, up to 14 days back.'],
+  CANNOT_BACKDATE:     [409, 'This sale cannot be moved to another day.'],
 }
 
 // Unique-index names → friendly text.
@@ -102,7 +104,7 @@ export function errorResponse(err: unknown) {
   }
   if (/Could not find the function|schema cache|does not exist/i.test(msg)) {
     console.error('[pos] database not migrated:', msg)
-    return json({ message: 'The database is missing tables or functions. Run every file in supabase/migrations in order (001 to 006).', code: 'DB_NOT_MIGRATED' }, 500)
+    return json({ message: 'The database is missing tables or functions. Run every file in supabase/migrations in order (001 to 007).', code: 'DB_NOT_MIGRATED' }, 500)
   }
 
   // Never leak internals (table names, SQL) to the browser. Details stay in the server log.

@@ -1,13 +1,13 @@
 'use client'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, HandCoins, Minus, Plus, Search, ShoppingBag, Trash2, X, Banknote, Smartphone, UserRound, Percent } from 'lucide-react'
+import { ArrowLeft, CalendarClock, HandCoins, Minus, Plus, Search, ShoppingBag, Trash2, X, Banknote, Smartphone, UserRound, Percent } from 'lucide-react'
 import { useSession } from '@/components/session-context'
 import { CashModal, MomoModal, SaleComplete, type SalePayload } from '@/components/pay-modals'
 import { CreditModal } from '@/components/credit-modal'
 import { Thumb } from '@/components/product-image'
 import { BigNumber, Empty, ErrorBox, Spinner, useToast } from '@/components/ui'
-import { api, useApi } from '@/lib/client'
+import { api, fmtDate, useApi } from '@/lib/client'
 import { ghs, ghsShort, round2 } from '@/lib/money'
 import { normalizePhone } from '@/lib/phone'
 import type { CatalogProduct, CatalogVariant, Category, Receipt } from '@/lib/types'
@@ -28,6 +28,9 @@ export default function SellPage() {
   const [custPhone, setCustPhone] = useState('')
   const [custName, setCustName] = useState('')
   const [optIn, setOptIn] = useState(false)
+  const [lateOn, setLateOn] = useState(false)          // owner: the sale happened on an earlier day
+  const [lateDate, setLateDate] = useState('')
+  const [lateTime, setLateTime] = useState('18:00')
   const [paying, setPaying] = useState<'cash' | 'momo' | 'credit' | null>(null)
   const [done, setDone] = useState<Receipt | null>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -87,13 +90,16 @@ export default function SellPage() {
   const total = round2(subtotal - discount)
 
   const customerPhone = normalizePhone(custPhone)
+  const lateReady = lateOn && !!lateDate && !!lateTime
   const payload: SalePayload = {
     items: cart.map(l => ({ variant_id: l.variant_id, qty: l.qty })),
     discount,
     customer: custPhone.trim() ? { phone: custPhone.trim(), name: custName.trim() || undefined, opt_in: optIn } : undefined,
+    sale_at: lateReady ? `${lateDate}T${lateTime}` : undefined,
   }
 
   function startPay(method: 'cash' | 'momo' | 'credit') {
+    if (lateOn && !lateReady) { toast('Choose the day the sale happened, or switch the earlier-day option off.', 'bad'); setCartOpen(true); return }
     if (custPhone.trim() && !customerPhone) { toast('The customer phone number is not valid. Fix it or clear it.', 'bad'); setCartOpen(true); return }
     setPaying(method)
   }
@@ -104,6 +110,8 @@ export default function SellPage() {
 
   function newSale() {
     setDone(null); setCart([]); setCartOpen(false); setDiscValue(''); setCustPhone(''); setCustName(''); setOptIn(false)
+    // The earlier-day choice deliberately stays on (several late sales are usually entered in a row);
+    // the cart shows a loud banner and the pay buttons name the day, until the owner switches it off.
     setQuery(''); search.current?.focus()
   }
 
@@ -112,6 +120,8 @@ export default function SellPage() {
       cart={cart} setQty={setQty} clear={() => setCart([])} subtotal={subtotal} discount={discount} total={total}
       canDiscount={can('discount')} discMode={discMode} setDiscMode={setDiscMode} discValue={discValue} setDiscValue={setDiscValue}
       custPhone={custPhone} setCustPhone={setCustPhone} custName={custName} setCustName={setCustName} optIn={optIn} setOptIn={setOptIn}
+      canBackdate={can('backdate')} lateOn={lateOn} setLateOn={setLateOn} lateDate={lateDate} setLateDate={setLateDate}
+      lateTime={lateTime} setLateTime={setLateTime}
       onPay={startPay}
     />
   )
@@ -237,12 +247,20 @@ type CartProps = {
   discValue: string; setDiscValue: (v: string) => void
   custPhone: string; setCustPhone: (v: string) => void; custName: string; setCustName: (v: string) => void
   optIn: boolean; setOptIn: (v: boolean) => void
+  canBackdate: boolean; lateOn: boolean; setLateOn: (v: boolean) => void
+  lateDate: string; setLateDate: (v: string) => void; lateTime: string; setLateTime: (v: string) => void
   onPay: (m: 'cash' | 'momo' | 'credit') => void
 }
+
+const DAY_MS = 86_400_000
+/** Shop dates are UTC dates (Ghana is UTC+0). */
+const shopDay = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY_MS).toISOString().slice(0, 10)
 
 function CartPanel(p: CartProps & { showTitle?: boolean }) {
   const [showCustomer, setShowCustomer] = useState(false)
   const empty = p.cart.length === 0
+  const lateSet = p.lateOn && !!p.lateDate
+  const lateLabel = lateSet ? fmtDate(`${p.lateDate}T12:00:00Z`) : null
 
   return (
     <>
@@ -288,6 +306,31 @@ function CartPanel(p: CartProps & { showTitle?: boolean }) {
       </div>
 
       <div className="border-t border-line bg-paper/60 px-5 pb-5 pt-4">
+        {/* owner only: a sale that happened on an earlier day (forgot to ring it up) */}
+        {p.canBackdate && (
+          <div className={`mb-3 rounded-xl border px-3 py-2.5 ${p.lateOn ? 'border-warn bg-[#FBEBD0]' : 'border-line bg-ivory'}`}>
+            <label className="flex cursor-pointer items-center gap-2.5 text-[13.5px] font-medium text-ink-600">
+              <input type="checkbox" checked={p.lateOn} className="h-5 w-5 accent-[#C49A3A]"
+                onChange={e => { p.setLateOn(e.target.checked); if (e.target.checked && !p.lateDate) p.setLateDate(shopDay(-1)) }} />
+              <CalendarClock size={16} /> This sale happened on an earlier day
+            </label>
+            {p.lateOn && (
+              <div className="anim-fade mt-2.5 space-y-2">
+                <div className="flex gap-2">
+                  <input type="date" value={p.lateDate} min={shopDay(-14)} max={shopDay(-1)} onChange={e => p.setLateDate(e.target.value)}
+                    aria-label="Day the sale happened" className="input h-11 min-w-0 flex-1" />
+                  <input type="time" value={p.lateTime} onChange={e => p.setLateTime(e.target.value)}
+                    aria-label="Time the sale happened" className="input h-11 w-28" />
+                </div>
+                <p className="text-[12.5px] leading-snug text-ink-500">
+                  Cash and MoMo only. The sale goes in the reports on that day and the receipt says &ldquo;entered late&rdquo;.
+                  Stock comes off now. Cash is not added to today&apos;s cash drawer.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* optional extras, tucked away so the common path stays two taps */}
         {!empty && (
           <div className="mb-3 space-y-2.5">
@@ -333,15 +376,15 @@ function CartPanel(p: CartProps & { showTitle?: boolean }) {
         <div className="mt-4 grid grid-cols-2 gap-3">
           <button onClick={() => p.onPay('cash')} disabled={empty || p.total <= 0}
             className="btn h-16 flex-col gap-0.5 rounded-2xl bg-cash text-[17px] text-white hover:bg-cash-dark">
-            <Banknote size={22} /> Cash
+            <Banknote size={22} /> Cash{lateLabel && <span className="text-[12px] font-medium">for {lateLabel}</span>}
           </button>
           <button onClick={() => p.onPay('momo')} disabled={empty || p.total <= 0}
             className="btn h-16 flex-col gap-0.5 rounded-2xl bg-momo text-[17px] text-ink-950 hover:bg-momo-dark">
-            <Smartphone size={22} /> MoMo
+            <Smartphone size={22} /> MoMo{lateLabel && <span className="text-[12px] font-medium">for {lateLabel}</span>}
           </button>
         </div>
-        <button onClick={() => p.onPay('credit')} disabled={empty || p.total <= 0} className="btn-quiet mt-2.5 w-full">
-          <HandCoins size={18} /> Pay later (credit)
+        <button onClick={() => p.onPay('credit')} disabled={empty || p.total <= 0 || p.lateOn} className="btn-quiet mt-2.5 w-full">
+          <HandCoins size={18} /> {p.lateOn ? 'Credit is not available for earlier days' : 'Pay later (credit)'}
         </button>
       </div>
     </>
