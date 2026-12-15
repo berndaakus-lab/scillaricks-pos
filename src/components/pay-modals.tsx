@@ -14,6 +14,8 @@ export type SalePayload = {
   items: { variant_id: string; qty: number }[]
   discount: number
   customer?: { phone?: string; name?: string; opt_in: boolean }
+  /** Owner only: "2026-12-14T18:00", the day and time (Ghana time) the sale really happened. Cash and MoMo only. */
+  sale_at?: string
 }
 
 // ───────────────────────────── CASH ─────────────────────────────

@@ -38,6 +38,7 @@ export function ReceiptSlip({ receipt: r, copy, paper = 80 }: { receipt: Receipt
       {rule}
       <Row l="Receipt" r={r.receipt_no ?? '—'} bold />
       <Row l="Date" r={fmtDateTime(when)} />
+      {r.entered_at && <div>Entered late on {fmtDateTime(r.entered_at)}</div>}
       {r.cashier && <Row l="Served by" r={r.cashier.name} />}
       {r.customer && <Row l="Customer" r={[r.customer.name, maskPhone(r.customer.phone)].filter(Boolean).join(' ')} />}
       {rule}

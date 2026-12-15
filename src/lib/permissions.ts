@@ -14,13 +14,14 @@ export type Perm =
   | 'profit'      // costs and profit figures
   | 'staff'       // manage staff and PINs
   | 'settings'    // shop settings
+  | 'backdate'    // enter a sale that happened on an earlier day
 
 const MANAGER: Perm[] = ['sell', 'sales:all', 'void', 'discount', 'credit', 'inventory', 'products', 'reports']
 
 export const ROLE_PERMS: Record<Role, readonly Perm[]> = {
   cashier: ['sell'],
   manager: MANAGER,
-  owner: [...MANAGER, 'profit', 'staff', 'settings'],
+  owner: [...MANAGER, 'profit', 'staff', 'settings', 'backdate'],
 }
 
 export const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier' }
