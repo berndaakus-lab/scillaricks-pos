@@ -30,6 +30,30 @@ create table if not exists web_settings (
 );
 insert into web_settings default values on conflict do nothing;
 
+-- The promo set on /manage (one row): a banner and a percentage off everything bought online.
+-- The till's own prices are not touched.
+create table if not exists web_promo (
+  id         boolean primary key default true check (id),
+  is_on      boolean not null default false,
+  message    text check (length(message) <= 120),
+  percent    int not null default 0 check (percent between 0 and 90),
+  starts_on  date,
+  ends_on    date,
+  image_path text,
+  updated_at timestamptz not null default now()
+);
+insert into web_promo default values on conflict do nothing;
+
+-- Public-read bucket for the banner picture. Only the server can write to it.
+do $$
+begin
+  if to_regclass('storage.buckets') is not null then
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('web-banners', 'web-banners', true, 2097152, array['image/jpeg'])
+    on conflict (id) do update set public = true, file_size_limit = 2097152, allowed_mime_types = array['image/jpeg'];
+  end if;
+end $$;
+
 -- Every product on the till is shown online unless it is listed here.
 create table if not exists web_hidden_products (
   product_id uuid primary key references products(id) on delete cascade
@@ -70,6 +94,19 @@ alter table web_orders drop constraint if exists web_orders_status_check;
 alter table web_orders add constraint web_orders_status_check
   check (status in ('pending', 'cod', 'cod_out', 'paid', 'ready', 'completed', 'cancelled', 'expired', 'problem'));
 
+-- Promo discount (added later). The order's lines keep the till's prices; the discount is kept apart,
+-- and lands on the till's sale as a discount.
+alter table web_orders add column if not exists discount numeric(12,2) not null default 0 check (discount >= 0);
+do $$
+declare c text;
+begin
+  for c in select conname from pg_constraint where conrelid = 'public.web_orders'::regclass and contype = 'c'
+           and pg_get_constraintdef(oid) like '%delivery_fee%' and pg_get_constraintdef(oid) like '%total%' loop
+    execute format('alter table public.web_orders drop constraint %I', c);
+  end loop;
+end $$;
+alter table web_orders add constraint web_orders_total_check check (total = subtotal - discount + delivery_fee);
+
 create table if not exists web_order_lines (
   order_id     uuid not null references web_orders(id) on delete cascade,
   variant_id   uuid not null,
@@ -108,6 +145,14 @@ begin
   return n;
 end $$;
 
+-- The percentage off that applies today (Ghana time). 0 when there is no promo.
+create or replace function web_promo_percent()
+returns int language sql stable set search_path = public as $$
+  select coalesce((select percent from web_promo
+                   where is_on and (starts_on is null or business_date() >= starts_on)
+                               and (ends_on is null or business_date() <= ends_on)), 0)
+$$;
+
 -- p_items: [{variant_id, qty}]. Prices come from the database, never from the browser.
 -- p_pay: 'online' (Paystack, now) or 'delivery' (when it arrives).
 drop function if exists web_place_order(text, text, text, text, uuid, text, jsonb, text);
@@ -118,6 +163,7 @@ create or replace function web_place_order(
 declare
   v_id uuid := gen_random_uuid();
   v_req jsonb; v_want int; v_found int; v_subtotal numeric(12,2); v_fee numeric(12,2) := 0; v_zone text; rec record;
+  v_pct int := web_promo_percent(); v_discount numeric(12,2);
 begin
   perform web_expire_orders();
 
@@ -159,7 +205,8 @@ begin
   join jsonb_to_recordset(v_req) as r(variant_id uuid, qty int) on r.variant_id = v.id
   order by v.id for update of v;
 
-  select count(*), sum(v.price * r.qty) into v_found, v_subtotal
+  select count(*), sum(v.price * r.qty), sum((v.price - round(v.price * (100 - v_pct) / 100, 2)) * r.qty)
+  into v_found, v_subtotal, v_discount
   from jsonb_to_recordset(v_req) as r(variant_id uuid, qty int)
   join product_variants v on v.id = r.variant_id and v.is_active
   join products p on p.id = v.product_id and p.is_active
@@ -184,10 +231,10 @@ begin
   end if;
 
   insert into web_orders (id, token, reference, customer_name, phone, fulfilment, zone_name, address,
-                          subtotal, delivery_fee, total, ip, expires_at, pay_method, status)
+                          subtotal, discount, delivery_fee, total, ip, expires_at, pay_method, status)
   values (v_id, p_token, 'SCW-' || replace(v_id::text, '-', ''), left(trim(p_name), 80), p_phone, p_fulfilment,
           v_zone, case when p_fulfilment = 'delivery' then left(trim(p_address), 200) end,
-          v_subtotal, v_fee, v_subtotal + v_fee, p_ip, now() + interval '20 minutes',
+          v_subtotal, v_discount, v_fee, v_subtotal - v_discount + v_fee, p_ip, now() + interval '20 minutes',
           p_pay, case when p_pay = 'delivery' then 'cod' else 'pending' end);
 
   insert into web_order_lines (order_id, variant_id, product_name, brand, size_label, qty, unit_price, unit_cost, held)
@@ -216,7 +263,7 @@ begin
   returning id into v_customer;
 
   insert into sales (client_ref, status, channel, cashier_id, customer_id, subtotal, discount, total, note, receipt_no, paid_at)
-  values (o.id, 'paid', 'web', p_cashier, v_customer, o.subtotal, 0, o.subtotal, 'Online order W-' || o.number,
+  values (o.id, 'paid', 'web', p_cashier, v_customer, o.subtotal, o.discount, o.subtotal - o.discount, 'Online order W-' || o.number,
           next_receipt_no(), now())
   returning id into v_sale;
 
@@ -226,8 +273,8 @@ begin
   where l.order_id = o.id;
 
   insert into payments (sale_id, method, amount, tendered, change_given, status, reference, momo_phone, provider_channel, confirmed_at)
-  values (v_sale, p_method, o.subtotal,
-          case when p_method = 'cash' then o.subtotal end, case when p_method = 'cash' then 0 end,
+  values (v_sale, p_method, o.subtotal - o.discount,
+          case when p_method = 'cash' then o.subtotal - o.discount end, case when p_method = 'cash' then 0 end,
           'success', p_reference, case when p_method = 'momo' then o.phone end, p_channel, now());
   return v_sale;
 end $$;
@@ -324,7 +371,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['web_settings', 'web_zones', 'web_hidden_products', 'web_orders', 'web_order_lines'] loop
+  foreach t in array array['web_promo', 'web_settings', 'web_zones', 'web_hidden_products', 'web_orders', 'web_order_lines'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
     execute format('grant all on public.%I to service_role', t);

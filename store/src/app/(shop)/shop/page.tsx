@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Closed } from '../../../components/closed'
 import { getShopState } from '../../../lib/open'
+import { PromoPicture } from '../../../components/promo-picture'
 import { ProductGrid } from '../../../components/product'
 import { getProducts, groupsOf } from '../../../lib/catalog'
 
@@ -34,6 +35,7 @@ export default async function Shop({ searchParams }: { searchParams: Promise<Sea
 
   return (
     <div className="mx-auto max-w-6xl px-5 pb-14 pt-8">
+      <PromoPicture boxed />
       <h1 className="h-page mb-4">{active ? active.label : 'All perfumes'}</h1>
       <form action="/shop" role="search" className="flex flex-wrap gap-3">
         {active && <input type="hidden" name="show" value={active.key} />}

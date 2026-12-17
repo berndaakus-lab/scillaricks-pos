@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Closed } from '../../components/closed'
 import { getShopState } from '../../lib/open'
+import { PromoPicture } from '../../components/promo-picture'
 import { Niche } from '../../components/niche'
 import { ProductGrid } from '../../components/product'
 import { getProducts, groupsOf } from '../../lib/catalog'
@@ -16,6 +17,7 @@ export default async function Home() {
 
   return (
     <>
+      <PromoPicture />
       <section className="bg-ink-950 text-ivory">
         <div className="mx-auto flex max-w-6xl flex-wrap items-end gap-8 px-5 pt-10">
           <div className="flex-[1_1_320px] pb-14">

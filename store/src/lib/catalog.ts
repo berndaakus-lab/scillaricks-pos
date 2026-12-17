@@ -2,11 +2,13 @@ import 'server-only'
 import { cache } from 'react'
 import { db, must } from './db'
 import { env } from './env'
+import { discounted, getPromo } from './promo'
 
 // Everything here is sent to strangers. Never add cost, stock counts, staff or customer data:
 // stock is reduced to "in stock / only N left / sold out".
 
-export type Size = { id: string; label: string; price: number; soldOut: boolean; left: number | null }
+/** price is what is paid today; was is the till's price when a promo lowers it. */
+export type Size = { id: string; label: string; price: number; was: number | null; soldOut: boolean; left: number | null }
 
 export type Product = {
   id: string
@@ -39,6 +41,7 @@ type Row = {
 
 /** What the till sells (minus anything hidden on /manage), newest first, sold-out last. Read fresh on each view. */
 export const getProducts = cache(async (): Promise<Product[]> => {
+  const percent = (await getPromo())?.percent ?? 0
   const [rows, hidden] = await Promise.all([
     db().from('products')
       .select('id, name, brand, gender, description, image_path, category:categories(id, name, is_active), variants:product_variants(id, size_label, price, on_hand, low_level, track_stock, is_active, sort_order)')
@@ -58,7 +61,8 @@ export const getProducts = cache(async (): Promise<Product[]> => {
         .map(v => ({
           id: v.id,
           label: v.size_label,
-          price: Number(v.price),
+          price: discounted(Number(v.price), percent),
+          was: percent ? Number(v.price) : null,
           soldOut: v.track_stock && v.on_hand <= 0,
           left: v.track_stock && v.on_hand > 0 && v.on_hand <= v.low_level ? v.on_hand : null,
         }))
@@ -101,9 +105,9 @@ export function groupsOf(products: Product[]): Group[] {
 }
 
 /** What the cart and checkout need to show a line, looked up by size id. */
-export type LineInfo = { name: string; size: string; price: number; image: string | null; tone: string; href: string; soldOut: boolean }
+export type LineInfo = { name: string; size: string; price: number; was: number | null; image: string | null; tone: string; href: string; soldOut: boolean }
 
 export function lineLookup(products: Product[]): Record<string, LineInfo> {
   return Object.fromEntries(products.flatMap(p => p.sizes.map(s =>
-    [s.id, { name: p.name, size: s.label, price: s.price, image: p.thumb, tone: p.tone, href: p.href, soldOut: s.soldOut }])))
+    [s.id, { name: p.name, size: s.label, price: s.price, was: s.was, image: p.thumb, tone: p.tone, href: p.href, soldOut: s.soldOut }])))
 }

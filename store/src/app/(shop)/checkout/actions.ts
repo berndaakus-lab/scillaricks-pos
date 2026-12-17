@@ -1,5 +1,6 @@
 'use server'
 import crypto from 'node:crypto'
+import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { db, must, rpc } from '../../../lib/db'
@@ -39,11 +40,12 @@ function message(err: unknown): string {
 
 export async function placeOrder(_prev: { error: string | null }, data: FormData): Promise<{ error: string | null }> {
   if (!(await getShopState()).visible) return { error: 'The shop is not taking orders at the moment.' }
-  const parsed = form.safeParse(Object.fromEntries([...data].filter(([k]) => !k.startsWith('$') && k !== 'items')))
+  const parsed = form.safeParse(Object.fromEntries([...data].filter(([k]) => !k.startsWith('$') && k !== 'items' && k !== 'expected')))
   let lines: z.infer<typeof items>
   try { lines = items.parse(JSON.parse(String(data.get('items')))) } catch { return { error: 'Check the quantities in your cart.' } }
   if (!parsed.success) return { error: 'Enter your name and how you want to receive the order.' }
   const b = parsed.data
+  const expected = Number(data.get('expected')) // the total the customer was shown
   const phone = normalizePhone(b.phone)
   if (!phone) return { error: 'Enter a 10-digit phone number.' }
 
@@ -57,10 +59,16 @@ export async function placeOrder(_prev: { error: string | null }, data: FormData
       p_zone: b.fulfilment === 'delivery' ? b.zone ?? null : null,
       p_address: b.address ?? null, p_items: lines, p_ip: ip, p_pay: b.pay,
     })
+    const order = must(await db().from('web_orders').select('reference, total').eq('id', id).single()) as { reference: string; total: number }
+    // A promo or a price on the till can change while someone is filling in the form.
+    if (expected && Math.abs(Number(order.total) - expected) > 0.005) {
+      await rpc('web_release', { p_order: id, p_status: 'cancelled' })
+      revalidatePath('/checkout')
+      return { error: 'Prices have just changed. Check your new total, then try again.' }
+    }
     if (b.pay === 'delivery') {
       next = `/order/${token}`
     } else {
-      const order = must(await db().from('web_orders').select('reference, total').eq('id', id).single()) as { reference: string; total: number }
       try {
         const pay = await startPayment({ amount: Number(order.total), phone, reference: order.reference, returnTo: `${env.siteUrl()}/order/${token}` })
         next = pay.authorization_url

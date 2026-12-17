@@ -30,10 +30,18 @@ function AddButton({ onAdd, className = '', disabled, children }: {
   )
 }
 
+const percentOff = (s: Size) => (s.was ? Math.round((1 - s.price / s.was) * 100) : 0)
+
+/** The old price struck through, when a promo is on. */
+function Was({ size }: { size: Size }) {
+  if (!size.was) return null
+  return <><s className="mr-1.5 font-normal text-ink-500">{ghs(size.was)}</s></>
+}
+
 export function ProductCard({ p, eager }: { p: Product; eager?: boolean }) {
   const { add } = useCart()
   const first = p.sizes.find(s => !s.soldOut) ?? p.sizes[0]
-  const price = p.sizes.length > 1 ? `From ${ghs(Math.min(...p.sizes.map(s => s.price)))}` : `${ghs(first.price)}, ${first.label}`
+  const cheapest = p.sizes.reduce((a, b) => (b.price < a.price ? b : a))
   const stock = p.soldOut ? { text: 'Sold out', cls: 'text-ink-500' } : stockOf(first)
 
   return (
@@ -42,7 +50,16 @@ export function ProductCard({ p, eager }: { p: Product; eager?: boolean }) {
         <Niche src={p.thumb} alt={p.name} tone={p.tone} dim={p.soldOut} eager={eager} className="aspect-[4/5] w-full" />
         <span className="mt-3 font-display text-[23px] font-semibold leading-tight">{p.name}</span>
         {p.brand && <span className="text-[13px] text-ink-500">{p.brand}</span>}
-        <span className="mt-1 font-bold">{price}</span>
+        <span className="mt-1 font-bold">
+          {p.sizes.length > 1 ? <>From {ghs(cheapest.price)}</> : <>{ghs(first.price)}{!first.was && `, ${first.label}`}</>}
+        </span>
+        {!!cheapest.was && (
+          <span className="text-[13px]">
+            <Was size={p.sizes.length > 1 ? cheapest : first} />
+            <span className="font-bold text-bad">{percentOff(cheapest)}% off</span>
+            {p.sizes.length === 1 && `, ${first.label}`}
+          </span>
+        )}
         {p.sizes.length === 1 && <span className={`text-[13px] font-semibold ${stock.cls}`}>{stock.text}</span>}
       </Link>
       {p.soldOut ? <button disabled className="btn-outline">Sold out</button>
@@ -70,7 +87,8 @@ export function BuyBox({ p }: { p: Product }) {
 
   return (
     <div>
-      <p className="mt-4 text-[30px] font-bold">{ghs(size.price)}</p>
+      <p className="mt-4 text-[30px] font-bold"><Was size={size} />{ghs(size.price)}</p>
+      {!!size.was && <p className="font-bold text-bad">{percentOff(size)}% off</p>}
       <p className={`font-semibold ${stock.cls}`}>{stock.text}</p>
 
       <p className="mb-2 mt-5 font-semibold">Size</p>

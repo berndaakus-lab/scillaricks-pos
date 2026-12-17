@@ -14,7 +14,11 @@ function useLines(lookup: Record<string, LineInfo>) {
   const cart = useCart()
   const lines = cart.lines.flatMap(l => (lookup[l.id] ? [{ ...l, ...lookup[l.id], total: lookup[l.id].price * l.qty }] : []))
   const gone = cart.lines.filter(l => !lookup[l.id] || lookup[l.id].soldOut)
-  return { cart, lines, gone, subtotal: lines.reduce((t, l) => t + l.total, 0) }
+  const subtotal = lines.reduce((t, l) => t + l.total, 0)
+  const full = lines.reduce((t, l) => t + (l.was ?? l.price) * l.qty, 0)
+  // Whole pesewas, so sums like 0.1 + 0.2 never show or send a stray fraction.
+  const round = (n: number) => Math.round(n * 100) / 100
+  return { cart, lines, gone, subtotal: round(subtotal), full: round(full), saved: round(full - subtotal) }
 }
 
 const Empty = () => (
@@ -25,7 +29,7 @@ const Empty = () => (
 )
 
 export function CartView({ lookup }: { lookup: Record<string, LineInfo> }) {
-  const { cart, lines, gone, subtotal } = useLines(lookup)
+  const { cart, lines, gone, subtotal, saved } = useLines(lookup)
   if (!cart.ready) return <p>Loading your cart…</p>
   if (cart.lines.length === 0) return <Empty />
 
@@ -59,6 +63,7 @@ export function CartView({ lookup }: { lookup: Record<string, LineInfo> }) {
       </ul>
       <div className="panel w-full lg:w-80">
         <div className="flex justify-between text-lg"><span>Subtotal</span><strong>{ghs(subtotal)}</strong></div>
+        {saved > 0 && <p className="mt-1 font-bold text-bad">You save {ghs(saved)} with the promo.</p>}
         <p className="mb-4 mt-1.5 text-[13px] text-ink-500">Any delivery fee is added at checkout.</p>
         {gone.length === 0
           ? <Link href="/checkout" className="btn-dark w-full">Check out</Link>
@@ -72,7 +77,7 @@ export function CartView({ lookup }: { lookup: Record<string, LineInfo> }) {
 export function CheckoutForm({ lookup, zones, pickupAt, canPay, momo }: {
   lookup: Record<string, LineInfo>; zones: Zone[]; pickupAt: string | null; canPay: boolean; momo: Momo | null
 }) {
-  const { cart, lines, gone, subtotal } = useLines(lookup)
+  const { cart, lines, gone, subtotal, full, saved } = useLines(lookup)
   const [state, action, busy] = useActionState(placeOrder, { error: null })
   const [mode, setMode] = useState<'delivery' | 'pickup'>(zones.length ? 'delivery' : 'pickup')
   const [zoneId, setZoneId] = useState(zones[0]?.id ?? '')
@@ -92,6 +97,7 @@ export function CheckoutForm({ lookup, zones, pickupAt, canPay, momo }: {
 
   return (
     <form action={action} className="flex flex-col items-start gap-8 lg:flex-row">
+      <input type="hidden" name="expected" value={Math.round((subtotal + fee) * 100) / 100} />
       <input type="hidden" name="items" value={JSON.stringify(lines.map(l => ({ variant_id: l.id, qty: l.qty })))} />
       <div className="flex w-full min-w-0 flex-1 flex-col gap-7">
         <fieldset className="flex flex-col gap-3">
@@ -156,9 +162,10 @@ export function CheckoutForm({ lookup, zones, pickupAt, canPay, momo }: {
       <div className="panel w-full lg:w-96">
         <h2 className="mb-3 font-display text-[28px] font-semibold">Your order</h2>
         {lines.map(l => (
-          <div key={l.id} className="flex justify-between gap-3 py-1.5"><span>{l.qty} × {l.name}, {l.size}</span><span>{ghs(l.total)}</span></div>
+          <div key={l.id} className="flex justify-between gap-3 py-1.5"><span>{l.qty} × {l.name}, {l.size}</span><span>{ghs((l.was ?? l.price) * l.qty)}</span></div>
         ))}
-        <div className="mt-2 flex justify-between border-t border-line pt-3"><span>Subtotal</span><span>{ghs(subtotal)}</span></div>
+        <div className="mt-2 flex justify-between border-t border-line pt-3"><span>Subtotal</span><span>{ghs(full)}</span></div>
+        {saved > 0 && <div className="flex justify-between font-bold text-bad"><span>Promo discount</span><span>-{ghs(saved)}</span></div>}
         <div className="flex justify-between pb-2.5"><span>Delivery</span><span>{fee ? ghs(fee) : 'Free'}</span></div>
         <div className="flex justify-between border-t border-line pt-3 text-[22px] font-bold"><span>Total</span><span>{ghs(subtotal + fee)}</span></div>
         {gone.length > 0 && <p role="alert" className="mt-3 font-semibold text-bad">Something in your cart has sold out. <Link href="/cart" className="underline">Fix your cart</Link></p>}

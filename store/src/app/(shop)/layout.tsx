@@ -2,12 +2,14 @@ import Link from 'next/link'
 import { CartBar, CartButton, CartProvider } from '../../components/cart'
 import { getProducts, groupsOf } from '../../lib/catalog'
 import { getShopState } from '../../lib/open'
+import { getPromo } from '../../lib/promo'
 import { getShop } from '../../lib/shop'
 import { whatsapp } from '../../lib/format'
 
 export default async function ShopLayout({ children }: { children: React.ReactNode }) {
   const [shop, state] = await Promise.all([getShop(), getShopState()])
   const products = state.visible ? await getProducts() : []
+  const promo = state.visible ? await getPromo() : null
   const nav = !state.visible ? [] : [{ href: '/shop', label: 'Shop all' }, ...groupsOf(products).map(g => ({ href: `/shop?show=${g.key}`, label: g.label }))]
 
   return (
@@ -18,7 +20,9 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
             The shop is off: customers see “Opening soon”. You can browse it because you are signed in. <Link href="/manage" className="underline">Switch it on</Link>
           </p>
         )}
-        {state.visible && <p className="bg-gold px-4 py-2 text-center text-[13px] font-semibold text-ink">Pick up at the shop, or have it delivered to your door</p>}
+        {state.visible && (promo
+          ? <Link href="/shop" className="block bg-gold px-4 py-2.5 text-center text-[15px] font-bold text-ink-950">{promo.message}</Link>
+          : <p className="bg-gold px-4 py-2 text-center text-[13px] font-semibold text-ink">Pick up at the shop, or have it delivered to your door</p>)}
         <header className="bg-ink-950 text-ivory">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-4 py-2.5">
             <Link href="/" className="flex min-h-[52px] items-center gap-2 rounded-lg text-gold-200">

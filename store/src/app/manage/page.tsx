@@ -91,6 +91,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<{
                 <p>{o.fulfilment === 'pickup' ? 'Picking up at the shop' : `Deliver to ${o.zone_name}: ${o.address}`}</p>
                 <ul className="mt-2 border-t border-line pt-2">
                   {o.lines.map(l => <li key={`${l.product_name}-${l.size_label}`}>{l.qty} × {l.product_name}, {l.size_label}</li>)}
+                  {Number(o.discount ?? 0) > 0 && <li className="text-bad">Promo discount -{ghs(o.discount!)}</li>}
                   {Number(o.delivery_fee) > 0 && <li className="text-ink-500">Delivery fee {ghs(o.delivery_fee)}</li>}
                 </ul>
                 <div className="mt-3 flex flex-wrap gap-2">
