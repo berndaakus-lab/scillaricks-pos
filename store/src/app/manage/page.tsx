@@ -1,22 +1,23 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { SubmitButton } from '../../components/manage'
+import { PaymentForm, SubmitButton } from '../../components/manage'
 import { StaffNav } from '../../components/staff-nav'
 import { db, must, rpc } from '../../lib/db'
 import { ghs, whatsapp } from '../../lib/format'
 import { ORDER_SELECT, type Order, type OrderStatus } from '../../lib/orders'
+import { getShop } from '../../lib/shop'
 import { requireStaff } from '../../lib/staff'
 import { advanceOrder, cancelOrder } from './actions'
 
 export const metadata: Metadata = { title: 'Online orders', robots: { index: false } }
 
 const TABS: Record<string, { label: string; statuses: OrderStatus[] }> = {
-  todo: { label: 'To do', statuses: ['paid', 'ready', 'problem'] },
+  todo: { label: 'To do', statuses: ['cod', 'cod_out', 'paid', 'ready', 'problem'] },
   pending: { label: 'Waiting for payment', statuses: ['pending'] },
   done: { label: 'Finished', statuses: ['completed', 'cancelled', 'expired'] },
 }
 const LABEL: Record<OrderStatus, string> = {
-  pending: 'Not paid yet', paid: 'Paid', ready: 'Ready / on the way', completed: 'Completed', cancelled: 'Cancelled', expired: 'Not paid in time', problem: 'Needs a refund or call',
+  pending: 'Not paid yet', cod: 'Pay on delivery, not sent yet', cod_out: 'Sent out, money not received', paid: 'Paid', ready: 'Ready / on the way', completed: 'Completed', cancelled: 'Cancelled', expired: 'Not paid in time', problem: 'Needs a refund or call',
 }
 
 type Row = Order & { sale: { status: string; receipt_no: string | null } | null }
@@ -26,6 +27,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<{
   const sp = await searchParams
   const tab = sp.tab && Object.hasOwn(TABS, sp.tab) ? sp.tab : 'todo'
   await rpc('web_expire_orders')
+  const shop = await getShop()
   const orders = must(await db().from('web_orders')
     .select(`${ORDER_SELECT}, sale:sales(status, receipt_no)`)
     .in('status', TABS[tab].statuses)
@@ -67,6 +69,12 @@ export default async function Orders({ searchParams }: { searchParams: Promise<{
                   {Number(o.delivery_fee) > 0 && <li className="text-ink-500">Delivery fee {ghs(o.delivery_fee)}</li>}
                 </ul>
                 <div className="mt-3 flex flex-wrap gap-2">
+                  {o.status === 'cod' && (
+                    <form action={advanceOrder}>
+                      <input type="hidden" name="id" value={o.id} /><input type="hidden" name="status" value="cod_out" />
+                      <SubmitButton className="btn-dark">Sent out</SubmitButton>
+                    </form>
+                  )}
                   {o.status === 'paid' && !voided && (
                     <form action={advanceOrder}>
                       <input type="hidden" name="id" value={o.id} /><input type="hidden" name="status" value="ready" />
@@ -82,14 +90,15 @@ export default async function Orders({ searchParams }: { searchParams: Promise<{
                   {!['cancelled', 'expired'].includes(o.status) && (
                     <form action={cancelOrder}>
                       <input type="hidden" name="id" value={o.id} />
-                      <SubmitButton className="btn-outline" confirm={o.status === 'pending'
-                        ? `Cancel order W-${o.number}?`
+                      <SubmitButton className="btn-outline" confirm={['pending', 'cod', 'cod_out'].includes(o.status)
+                        ? `Cancel order W-${o.number}? The stock goes back.`
                         : `Cancel order W-${o.number}? The stock goes back. The money is NOT returned: send the refund from your Paystack dashboard.`}>
                         Cancel order
                       </SubmitButton>
                     </form>
                   )}
                 </div>
+                {(o.status === 'cod' || o.status === 'cod_out') && <PaymentForm id={o.id} total={ghs(o.total)} momo={!!shop.momo} />}
               </li>
             )
           })}

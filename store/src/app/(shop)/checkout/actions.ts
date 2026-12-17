@@ -15,6 +15,7 @@ const form = z.object({
   name: z.string().trim().min(2).max(80),
   phone: z.string().max(20),
   fulfilment: z.enum(['delivery', 'pickup']),
+  pay: z.enum(['online', 'delivery']),
   zone: z.string().uuid().optional(),
   address: z.string().trim().max(200).optional(),
 })
@@ -28,6 +29,8 @@ function message(err: unknown): string {
   if (m.includes('NO_ZONE')) return 'Choose your delivery area again.'
   if (m.includes('NO_ADDRESS')) return 'Tell us where to deliver.'
   if (m.includes('TOO_MANY')) return 'Too many orders from you in the last hour. Please message us on WhatsApp.'
+  if (m.includes('COD_OPEN')) return 'You already have orders waiting to be paid on delivery. Pay for this one now, or contact us.'
+  if (m.includes('COD_DELIVERY_ONLY')) return 'Pay on delivery is for delivered orders only.'
   if (m.includes('BUSY')) return 'The shop is busy. Try again in a few minutes.'
   console.error('[checkout]', m)
   return 'We could not start your order. Please try again.'
@@ -45,25 +48,29 @@ export async function placeOrder(_prev: { error: string | null }, data: FormData
   const ip = await visitorIp()
   const token = crypto.randomBytes(18).toString('base64url')
 
-  let payUrl: string
+  let next: string
   try {
     const id = await rpc<string>('web_place_order', {
       p_token: token, p_name: b.name, p_phone: phone, p_fulfilment: b.fulfilment,
       p_zone: b.fulfilment === 'delivery' ? b.zone ?? null : null,
-      p_address: b.address ?? null, p_items: lines, p_ip: ip,
+      p_address: b.address ?? null, p_items: lines, p_ip: ip, p_pay: b.pay,
     })
-    const order = must(await db().from('web_orders').select('reference, total').eq('id', id).single()) as { reference: string; total: number }
-    try {
-      const pay = await startPayment({ amount: Number(order.total), phone, reference: order.reference, returnTo: `${env.siteUrl()}/order/${token}` })
-      payUrl = pay.authorization_url
-    } catch (err) {
-      await rpc('web_release', { p_order: id, p_status: 'cancelled' }) // nothing to pay for: free the bottles
-      console.error('[checkout] paystack:', err instanceof Error ? err.message : err)
-      return { error: 'Mobile Money payment did not start. Please try again.' }
+    if (b.pay === 'delivery') {
+      next = `/order/${token}`
+    } else {
+      const order = must(await db().from('web_orders').select('reference, total').eq('id', id).single()) as { reference: string; total: number }
+      try {
+        const pay = await startPayment({ amount: Number(order.total), phone, reference: order.reference, returnTo: `${env.siteUrl()}/order/${token}` })
+        next = pay.authorization_url
+      } catch (err) {
+        await rpc('web_release', { p_order: id, p_status: 'cancelled' }) // nothing to pay for: free the bottles
+        console.error('[checkout] paystack:', err instanceof Error ? err.message : err)
+        return { error: 'Mobile Money payment did not start. Please try again.' }
+      }
+      must(await db().from('web_orders').update({ pay_url: next }).eq('id', id).select('id').single())
     }
-    must(await db().from('web_orders').update({ pay_url: payUrl }).eq('id', id).select('id').single())
   } catch (err) {
     return { error: message(err) }
   }
-  redirect(payUrl)
+  redirect(next)
 }

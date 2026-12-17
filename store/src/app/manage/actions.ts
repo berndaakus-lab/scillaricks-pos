@@ -33,7 +33,7 @@ export async function signOut() {
 export async function advanceOrder(data: FormData) {
   const staff = await requireStaff()
   const id = uuid.parse(data.get('id'))
-  const status = z.enum(['ready', 'completed']).parse(data.get('status'))
+  const status = z.enum(['ready', 'completed', 'cod_out']).parse(data.get('status'))
   try {
     await rpc('web_advance_order', { p_order: id, p_status: status, p_actor: staff.id })
   } catch (err) {
@@ -52,6 +52,23 @@ export async function cancelOrder(data: FormData) {
     if (!String(err).includes('BAD_STATUS')) throw err
   }
   revalidatePath('/manage')
+}
+
+/** Money received for a pay-on-delivery order: this is what puts the sale on the till. */
+export async function recordPayment(_prev: { error: string | null }, data: FormData): Promise<{ error: string | null }> {
+  const staff = await requireStaff()
+  const id = uuid.parse(data.get('id'))
+  const method = z.enum(['momo', 'cash']).parse(data.get('method'))
+  try {
+    await rpc('web_cod_paid', { p_order: id, p_method: method, p_reference: String(data.get('reference') ?? '').slice(0, 60), p_actor: staff.id })
+  } catch (err) {
+    const m = String(err)
+    if (m.includes('MOMO_REFERENCE')) return { error: 'Enter the transaction ID from the MoMo message (6 to 40 letters and numbers).' }
+    if (m.includes('REFERENCE_USED')) return { error: 'That transaction ID was already used. Check the MoMo message again.' }
+    if (!m.includes('BAD_STATUS')) throw err // already recorded or cancelled: the refreshed list shows it
+  }
+  revalidatePath('/manage')
+  return { error: null }
 }
 
 const zone = z.object({ name: z.string().trim().min(1).max(80), fee: z.coerce.number().min(0).max(10000) })

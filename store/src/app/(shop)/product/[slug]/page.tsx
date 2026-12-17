@@ -27,7 +27,7 @@ export default async function ProductPage({ params }: Props) {
   const related = products.filter(x => x.id !== p.id && !x.soldOut).slice(0, 4)
   const rows: [string, string][] = [
     ['Delivery or pick up', 'The delivery fee depends on your area. Picking up at the shop is free.'],
-    ['Payment', 'Mobile Money (MTN, Telecel or AT), paid online.'],
+    ['Payment', 'Pay online with Mobile Money, or pay when it is delivered.'],
   ]
 
   return (
