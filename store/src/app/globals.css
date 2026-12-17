@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body { @apply bg-paper font-sans text-ink antialiased; font-variant-numeric: lining-nums tabular-nums; }
+  :focus-visible { @apply outline-none ring-2 ring-gold ring-offset-2 ring-offset-paper; }
+}
+
+@layer components {
+  .btn { @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 text-[15px] font-bold transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-dark    { @apply btn bg-ink text-ivory; }
+  .btn-gold    { @apply btn bg-gold text-ink-950; }
+  .btn-pay     { @apply btn bg-ok text-ivory; }
+  .btn-outline { @apply btn border border-line-strong bg-white text-ink; }
+  .field { @apply h-[50px] w-full rounded-xl border border-line-strong bg-white px-3.5 text-[16px] font-normal; }
+  .chip  { @apply inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-line-strong bg-white px-5 font-semibold data-[on=true]:border-ink data-[on=true]:bg-ink data-[on=true]:text-ivory; }
+  .h-page    { @apply font-display text-[40px] font-semibold leading-tight sm:text-[48px]; }
+  .h-section { @apply font-display text-[30px] font-semibold leading-tight sm:text-[36px]; }
+  .panel { @apply rounded-2xl border border-line bg-white p-5; }
+}
