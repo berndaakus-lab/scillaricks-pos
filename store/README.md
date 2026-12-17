@@ -37,6 +37,12 @@ The switch is at the top of `/manage`. It starts **off**: customers see "Opening
 order, while signed-in staff can browse the shop and try an order. Orders already placed still
 work when it is off.
 
+## Promo
+
+`/manage` → **Promo**: a message and an optional banner picture for the top of the shop, and a
+percentage off everything bought online, with optional first and last days. The till's own prices
+do not change; the discount is recorded on the sale, so the till's reports and receipts show it.
+
 ## How stock and money work
 
 - **Pay on delivery** (delivered orders only): the stock stays off until you press "I received …"

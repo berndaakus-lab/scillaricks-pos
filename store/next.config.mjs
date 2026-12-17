@@ -26,6 +26,7 @@ const csp = [
 const nextConfig = {
   poweredByHeader: false,
   outputFileTracingRoot: here,
+  experimental: { serverActions: { bodySizeLimit: '3mb' } }, // the promo banner picture
   reactStrictMode: true,
   async headers() {
     return [{

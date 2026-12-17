@@ -7,12 +7,12 @@ export type OrderStatus = 'pending' | 'cod' | 'cod_out' | 'paid' | 'ready' | 'co
 export type Order = {
   id: string; number: number; token: string; reference: string; pay_url: string | null; status: OrderStatus; pay_method: 'online' | 'delivery'
   customer_name: string; phone: string; fulfilment: 'delivery' | 'pickup'; zone_name: string | null; address: string | null
-  subtotal: number; delivery_fee: number; total: number; problem: string | null
+  subtotal: number; discount?: number; delivery_fee: number; total: number; problem: string | null
   created_at: string; expires_at: string
   lines: { product_name: string; size_label: string; qty: number; unit_price: number }[]
 }
 
-export const ORDER_SELECT = 'id, number, token, reference, pay_url, status, pay_method, customer_name, phone, fulfilment, zone_name, address, subtotal, delivery_fee, total, problem, created_at, expires_at, lines:web_order_lines(product_name, size_label, qty, unit_price)'
+export const ORDER_SELECT = '*, lines:web_order_lines(product_name, size_label, qty, unit_price)'
 
 export async function orderByToken(token: string): Promise<Order | null> {
   if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) return null

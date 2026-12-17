@@ -67,6 +67,7 @@ export default async function OrderPage({ params }: { params: Promise<{ token: s
 
       <ul className="panel mt-7 text-left">
         {o.lines.map(l => <li key={`${l.product_name}-${l.size_label}`} className="flex justify-between gap-3 py-1"><span>{l.qty} × {l.product_name}, {l.size_label}</span><span>{ghs(l.qty * l.unit_price)}</span></li>)}
+        {Number(o.discount ?? 0) > 0 && <li className="flex justify-between border-t border-line pt-2 font-bold text-bad"><span>Promo discount</span><span>-{ghs(o.discount!)}</span></li>}
         {Number(o.delivery_fee) > 0 && <li className="flex justify-between border-t border-line pt-2"><span>Delivery, {o.zone_name}</span><span>{ghs(o.delivery_fee)}</span></li>}
       </ul>
       <p className="mt-4 text-[13px] text-ink-500">Keep this page&apos;s link to check on your order.</p>

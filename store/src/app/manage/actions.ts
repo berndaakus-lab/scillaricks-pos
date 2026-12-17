@@ -1,4 +1,5 @@
 'use server'
+import crypto from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
@@ -78,6 +79,47 @@ export async function setShopOpen(data: FormData) {
   must(await db().from('web_settings').upsert({ id: true, is_open: open }).select('id').single())
   await rpc('audit', { p_actor: staff.id, p_action: open ? 'web_shop.open' : 'web_shop.close', p_entity: 'web_shop', p_entity_id: 'shop', p_meta: {} })
   revalidatePath('/manage')
+}
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal('')).transform(v => v || null)
+const promo = z.object({
+  message: z.string().trim().max(120).transform(v => v || null),
+  percent: z.coerce.number().int().min(0).max(90),
+  starts_on: day,
+  ends_on: day,
+})
+
+export type Saved = { error: string | null; saved: boolean }
+const fail = (error: string): Saved => ({ error, saved: false })
+
+export async function savePromo(data: FormData): Promise<Saved> {
+  const staff = await requireStaff()
+  const parsed = promo.safeParse(Object.fromEntries(['message', 'percent', 'starts_on', 'ends_on'].map(k => [k, data.get(k) ?? ''])))
+  if (!parsed.success) return fail('The percentage must be a whole number from 0 to 90, and the message 120 letters at most.')
+  const p = parsed.data
+  if (p.starts_on && p.ends_on && p.ends_on < p.starts_on) return fail('The last day is before the first day.')
+
+  const current = await db().from('web_promo').select('image_path').maybeSingle()
+  if (current.error) return fail('Run store/supabase/web_store.sql in Supabase again first.')
+  const oldPath: string | null = current.data?.image_path ?? null
+  let imagePath = data.get('remove') === 'on' ? null : oldPath
+
+  const file = data.get('image')
+  if (file instanceof File && file.size > 0) {
+    if (file.size > 2 * 1024 * 1024) return fail('That picture is too large.')
+    const bytes = Buffer.from(await file.arrayBuffer())
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return fail('That picture could not be read. Try a JPG or PNG.')
+    imagePath = `promo/${crypto.randomUUID()}.jpg`
+    const up = await db().storage.from('web-banners').upload(imagePath, bytes, { contentType: 'image/jpeg' })
+    if (up.error) return fail('The picture did not upload. Try again.')
+  }
+
+  const row = { id: true, is_on: data.get('is_on') === 'on', ...p, image_path: imagePath, updated_at: new Date().toISOString() }
+  must(await db().from('web_promo').upsert(row).select('id').single())
+  if (oldPath && oldPath !== imagePath) await db().storage.from('web-banners').remove([oldPath]) // a leftover file does no harm
+  await rpc('audit', { p_actor: staff.id, p_action: 'web_promo.save', p_entity: 'web_promo', p_entity_id: 'promo', p_meta: { on: row.is_on, percent: p.percent, starts_on: p.starts_on, ends_on: p.ends_on } })
+  revalidatePath('/manage/promo')
+  return { error: null, saved: true }
 }
 
 const zone = z.object({ name: z.string().trim().min(1).max(80), fee: z.coerce.number().min(0).max(10000) })

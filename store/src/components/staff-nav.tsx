@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { signOut } from '../app/manage/actions'
 
-const PAGES = [['/manage', 'Orders'], ['/manage/delivery', 'Delivery areas'], ['/manage/products', 'Products']] as const
+const PAGES = [['/manage', 'Orders'], ['/manage/delivery', 'Delivery areas'], ['/manage/products', 'Products'], ['/manage/promo', 'Promo']] as const
 
 export function StaffNav({ on, name }: { on: (typeof PAGES)[number][0]; name: string }) {
   return (
