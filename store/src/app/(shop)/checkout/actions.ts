@@ -6,6 +6,7 @@ import { db, must, rpc } from '../../../lib/db'
 import { env } from '../../../lib/env'
 import { normalizePhone } from '../../../lib/format'
 import { visitorIp } from '../../../lib/ip'
+import { getShopState } from '../../../lib/open'
 import { startPayment } from '../../../lib/paystack'
 
 // The browser sends only size ids, quantities and contact details. Prices, fees and stock
@@ -37,6 +38,7 @@ function message(err: unknown): string {
 }
 
 export async function placeOrder(_prev: { error: string | null }, data: FormData): Promise<{ error: string | null }> {
+  if (!(await getShopState()).visible) return { error: 'The shop is not taking orders at the moment.' }
   const parsed = form.safeParse(Object.fromEntries([...data].filter(([k]) => !k.startsWith('$') && k !== 'items')))
   let lines: z.infer<typeof items>
   try { lines = items.parse(JSON.parse(String(data.get('items')))) } catch { return { error: 'Check the quantities in your cart.' } }

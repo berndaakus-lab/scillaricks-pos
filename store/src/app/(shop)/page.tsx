@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { Closed } from '../../components/closed'
+import { getShopState } from '../../lib/open'
 import { Niche } from '../../components/niche'
 import { ProductGrid } from '../../components/product'
 import { getProducts, groupsOf } from '../../lib/catalog'
@@ -6,6 +8,7 @@ import { getProducts, groupsOf } from '../../lib/catalog'
 const HERO_HEIGHTS = ['h-[220px] lg:h-[320px]', 'h-[290px] lg:h-[430px] border-t-[3px] border-gold', 'h-[250px] lg:h-[370px]']
 
 export default async function Home() {
+  if (!(await getShopState()).visible) return <Closed />
   const products = await getProducts()
   const groups = groupsOf(products).slice(0, 4)
   const hero = products.filter(p => p.image && !p.soldOut).slice(0, 3)

@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Closed } from '../../../../components/closed'
+import { getShopState } from '../../../../lib/open'
 import { Niche } from '../../../../components/niche'
 import { BuyBox, ProductGrid } from '../../../../components/product'
 import { getProducts } from '../../../../lib/catalog'
@@ -15,12 +17,14 @@ async function find(params: Props['params']) {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (!(await getShopState()).visible) return { title: 'Opening soon' }
   const { product } = await find(params)
   if (!product) return { title: 'Perfume not found' }
   return { title: product.name, openGraph: { title: product.name, ...(product.image && { images: [product.image] }) } }
 }
 
 export default async function ProductPage({ params }: Props) {
+  if (!(await getShopState()).visible) return <Closed />
   const { product: p, products } = await find(params)
   if (!p) notFound()
   const kind = [p.brand, p.category?.name, p.gender && p.category?.name.toLowerCase() !== p.gender ? (p.gender === 'unisex' ? 'Unisex' : `For ${p.gender}`) : null].filter(Boolean).join(', ')

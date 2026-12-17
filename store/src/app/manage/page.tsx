@@ -4,10 +4,11 @@ import { PaymentForm, SubmitButton } from '../../components/manage'
 import { StaffNav } from '../../components/staff-nav'
 import { db, must, rpc } from '../../lib/db'
 import { ghs, whatsapp } from '../../lib/format'
+import { getShopState } from '../../lib/open'
 import { ORDER_SELECT, type Order, type OrderStatus } from '../../lib/orders'
 import { getShop } from '../../lib/shop'
 import { requireStaff } from '../../lib/staff'
-import { advanceOrder, cancelOrder } from './actions'
+import { advanceOrder, cancelOrder, setShopOpen } from './actions'
 
 export const metadata: Metadata = { title: 'Online orders', robots: { index: false } }
 
@@ -27,7 +28,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<{
   const sp = await searchParams
   const tab = sp.tab && Object.hasOwn(TABS, sp.tab) ? sp.tab : 'todo'
   await rpc('web_expire_orders')
-  const shop = await getShop()
+  const [shop, state] = await Promise.all([getShop(), getShopState()])
   const orders = must(await db().from('web_orders')
     .select(`${ORDER_SELECT}, sale:sales(status, receipt_no)`)
     .in('status', TABS[tab].statuses)
@@ -38,6 +39,30 @@ export default async function Orders({ searchParams }: { searchParams: Promise<{
     <>
       <StaffNav on="/manage" name={staff.name} />
       <main className="mx-auto max-w-4xl px-4 pb-16 pt-6">
+        <section aria-label="Shop on or off" className={`panel mb-6 flex flex-wrap items-center justify-between gap-3 ${state.open ? '!border-ok' : '!border-bad'}`}>
+          {state.ready ? (
+            <>
+              <div>
+                <p className={`text-lg font-bold ${state.open ? 'text-ok' : 'text-bad'}`}>The shop is {state.open ? 'ON' : 'OFF'}</p>
+                <p className="text-[13px] text-ink-500">
+                  {state.open ? 'Customers can see it and order.' : 'Customers see “Opening soon” and cannot order. You can still browse it while signed in.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link href="/" className="btn-outline">View shop</Link>
+                <form action={setShopOpen}>
+                  <input type="hidden" name="open" value={state.open ? '0' : '1'} />
+                  <SubmitButton className={state.open ? 'btn-outline' : 'btn-pay'}
+                    confirm={state.open ? 'Turn the shop off? Customers will not be able to see it or order.' : 'Turn the shop on? Anyone can then see it and order.'}>
+                    {state.open ? 'Turn shop off' : 'Turn shop on'}
+                  </SubmitButton>
+                </form>
+              </div>
+            </>
+          ) : (
+            <p className="font-semibold text-bad">The shop is off. To use the on/off switch, run store/supabase/web_store.sql in Supabase again.</p>
+          )}
+        </section>
         <h1 className="h-section">Online orders</h1>
         <nav aria-label="Order lists" className="my-4 flex flex-wrap gap-2">
           {Object.entries(TABS).map(([k, t]) => <Link key={k} href={`/manage?tab=${k}`} className="chip" data-on={k === tab}>{t.label}</Link>)}

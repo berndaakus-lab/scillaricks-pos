@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { Closed } from '../../../components/closed'
+import { getShopState } from '../../../lib/open'
 import { ProductGrid } from '../../../components/product'
 import { getProducts, groupsOf } from '../../../lib/catalog'
 
@@ -8,6 +10,7 @@ export const metadata: Metadata = { title: 'Shop' }
 type Search = { show?: string; q?: string; sort?: string }
 
 export default async function Shop({ searchParams }: { searchParams: Promise<Search> }) {
+  if (!(await getShopState()).visible) return <Closed />
   const sp = await searchParams
   const q = String(sp.q ?? '').trim().slice(0, 60)
   const sort = sp.sort === 'low' || sp.sort === 'high' ? sp.sort : ''

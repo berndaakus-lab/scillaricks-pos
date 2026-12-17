@@ -23,6 +23,13 @@ create table if not exists web_zones (
   created_at timestamptz not null default now()
 );
 
+-- The on/off switch on /manage (one row). The shop starts OFF until someone switches it on.
+create table if not exists web_settings (
+  id      boolean primary key default true check (id),
+  is_open boolean not null default false
+);
+insert into web_settings default values on conflict do nothing;
+
 -- Every product on the till is shown online unless it is listed here.
 create table if not exists web_hidden_products (
   product_id uuid primary key references products(id) on delete cascade
@@ -317,7 +324,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['web_zones', 'web_hidden_products', 'web_orders', 'web_order_lines'] loop
+  foreach t in array array['web_settings', 'web_zones', 'web_hidden_products', 'web_orders', 'web_order_lines'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
     execute format('grant all on public.%I to service_role', t);
