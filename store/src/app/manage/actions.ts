@@ -71,6 +71,15 @@ export async function recordPayment(_prev: { error: string | null }, data: FormD
   return { error: null }
 }
 
+/** The shop's on/off switch. Off = customers see "Opening soon"; orders already placed carry on. */
+export async function setShopOpen(data: FormData) {
+  const staff = await requireStaff()
+  const open = data.get('open') === '1'
+  must(await db().from('web_settings').upsert({ id: true, is_open: open }).select('id').single())
+  await rpc('audit', { p_actor: staff.id, p_action: open ? 'web_shop.open' : 'web_shop.close', p_entity: 'web_shop', p_entity_id: 'shop', p_meta: {} })
+  revalidatePath('/manage')
+}
+
 const zone = z.object({ name: z.string().trim().min(1).max(80), fee: z.coerce.number().min(0).max(10000) })
 
 export async function addZone(data: FormData) {

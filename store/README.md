@@ -31,6 +31,12 @@ repository and shares only its database, so products, photos, prices and stock a
     copy .env.example .env.local     (then fill it in)
     npm run dev                      (http://localhost:3001)
 
+## Turning the shop on and off
+
+The switch is at the top of `/manage`. It starts **off**: customers see "Opening soon" and cannot
+order, while signed-in staff can browse the shop and try an order. Orders already placed still
+work when it is off.
+
 ## How stock and money work
 
 - **Pay on delivery** (delivered orders only): the stock stays off until you press "I received …"
