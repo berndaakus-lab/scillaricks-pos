@@ -12,6 +12,7 @@
 --    so the till cannot sell them to someone else while the customer is paying.
 --  • Not paid within the hold time → the bottles go back.
 --  • Paid → a normal sale (channel 'web') appears in the POS under Sales and Reports.
+--  • Pay on delivery: the bottles stay off until staff record the money (→ sale) or cancel.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 create table if not exists web_zones (
@@ -54,6 +55,14 @@ create index if not exists web_orders_status on web_orders (status, created_at d
 create index if not exists web_orders_phone  on web_orders (phone, created_at desc);
 create index if not exists web_orders_ip     on web_orders (ip, created_at desc);
 
+-- Pay on delivery (added after the first version; safe on a database that already has web_orders).
+--   cod = ordered, not sent · cod_out = sent, money not yet received
+alter table web_orders add column if not exists pay_method text not null default 'online'
+  check (pay_method in ('online', 'delivery'));
+alter table web_orders drop constraint if exists web_orders_status_check;
+alter table web_orders add constraint web_orders_status_check
+  check (status in ('pending', 'cod', 'cod_out', 'paid', 'ready', 'completed', 'cancelled', 'expired', 'problem'));
+
 create table if not exists web_order_lines (
   order_id     uuid not null references web_orders(id) on delete cascade,
   variant_id   uuid not null,
@@ -67,12 +76,12 @@ create table if not exists web_order_lines (
   primary key (order_id, variant_id)
 );
 
--- Give the held bottles back. Only a 'pending' order can be released.
+-- Give the held bottles back. Only an order with no money received can be released.
 create or replace function web_release(p_order uuid, p_status text)
 returns boolean language plpgsql set search_path = public as $$
 declare r record;
 begin
-  update web_orders set status = p_status where id = p_order and status = 'pending';
+  update web_orders set status = p_status where id = p_order and status in ('pending', 'cod', 'cod_out');
   if not found then return false; end if;
   for r in select variant_id, qty from web_order_lines where order_id = p_order and held order by variant_id loop
     if exists (select 1 from product_variants where id = r.variant_id) then
@@ -93,9 +102,11 @@ begin
 end $$;
 
 -- p_items: [{variant_id, qty}]. Prices come from the database, never from the browser.
+-- p_pay: 'online' (Paystack, now) or 'delivery' (when it arrives).
+drop function if exists web_place_order(text, text, text, text, uuid, text, jsonb, text);
 create or replace function web_place_order(
   p_token text, p_name text, p_phone text, p_fulfilment text, p_zone uuid, p_address text,
-  p_items jsonb, p_ip text
+  p_items jsonb, p_ip text, p_pay text default 'online'
 ) returns uuid language plpgsql set search_path = public as $$
 declare
   v_id uuid := gen_random_uuid();
@@ -113,6 +124,16 @@ begin
     perform web_release(rec.id, 'cancelled');
   end loop;
   if (select count(*) from web_orders where status = 'pending') >= 30 then raise exception 'BUSY'; end if;
+  -- Nothing is paid up front on these, so they are limited more tightly.
+  if p_pay = 'delivery' then
+    if p_fulfilment <> 'delivery' then raise exception 'COD_DELIVERY_ONLY'; end if;
+    if (select count(*) from web_orders where status in ('cod', 'cod_out') and (phone = p_phone or ip = p_ip)) >= 2 then
+      raise exception 'COD_OPEN';
+    end if;
+    if (select count(*) from web_orders where status in ('cod', 'cod_out')) >= 20 then raise exception 'BUSY'; end if;
+  elsif p_pay is distinct from 'online' then
+    raise exception 'BAD_PAY';
+  end if;
 
   select coalesce(jsonb_agg(jsonb_build_object('variant_id', t.vid, 'qty', t.q)), '[]') into v_req
   from (
@@ -156,10 +177,11 @@ begin
   end if;
 
   insert into web_orders (id, token, reference, customer_name, phone, fulfilment, zone_name, address,
-                          subtotal, delivery_fee, total, ip, expires_at)
+                          subtotal, delivery_fee, total, ip, expires_at, pay_method, status)
   values (v_id, p_token, 'SCW-' || replace(v_id::text, '-', ''), left(trim(p_name), 80), p_phone, p_fulfilment,
           v_zone, case when p_fulfilment = 'delivery' then left(trim(p_address), 200) end,
-          v_subtotal, v_fee, v_subtotal + v_fee, p_ip, now() + interval '20 minutes');
+          v_subtotal, v_fee, v_subtotal + v_fee, p_ip, now() + interval '20 minutes',
+          p_pay, case when p_pay = 'delivery' then 'cod' else 'pending' end);
 
   insert into web_order_lines (order_id, variant_id, product_name, brand, size_label, qty, unit_price, unit_cost, held)
   select v_id, v.id, p.name, p.brand, v.size_label, q.qty, v.price, v.cost, v.track_stock
@@ -173,11 +195,59 @@ begin
   return v_id;
 end $$;
 
+-- Writes the till's records for an order whose money is in. It does not move stock.
+-- The sale is for the products only. The delivery fee stays on the order, so the
+-- till's sales and profit figures are not inflated by rider money.
+create or replace function web_make_sale(p_order uuid, p_method text, p_reference text, p_channel text, p_cashier uuid)
+returns uuid language plpgsql set search_path = public as $$
+declare o web_orders%rowtype; v_sale uuid; v_customer uuid;
+begin
+  select * into o from web_orders where id = p_order;
+
+  insert into customers (phone, name) values (o.phone, o.customer_name)
+  on conflict (phone) do update set name = coalesce(customers.name, excluded.name)
+  returning id into v_customer;
+
+  insert into sales (client_ref, status, channel, cashier_id, customer_id, subtotal, discount, total, note, receipt_no, paid_at)
+  values (o.id, 'paid', 'web', p_cashier, v_customer, o.subtotal, 0, o.subtotal, 'Online order W-' || o.number,
+          next_receipt_no(), now())
+  returning id into v_sale;
+
+  insert into sale_items (sale_id, variant_id, product_name, brand, size_label, qty, unit_price, unit_cost)
+  select v_sale, l.variant_id, l.product_name, l.brand, l.size_label, l.qty, l.unit_price, l.unit_cost
+  from web_order_lines l join product_variants v on v.id = l.variant_id
+  where l.order_id = o.id;
+
+  insert into payments (sale_id, method, amount, tendered, change_given, status, reference, momo_phone, provider_channel, confirmed_at)
+  values (v_sale, p_method, o.subtotal,
+          case when p_method = 'cash' then o.subtotal end, case when p_method = 'cash' then 0 end,
+          'success', p_reference, case when p_method = 'momo' then o.phone end, p_channel, now());
+  return v_sale;
+end $$;
+
+-- Staff record the money for a pay-on-delivery order. A MoMo transaction ID is checked by the
+-- till's own rule, so one message cannot pay for two things.
+create or replace function web_cod_paid(p_order uuid, p_method text, p_reference text, p_actor uuid)
+returns void language plpgsql set search_path = public as $$
+declare o web_orders%rowtype; v_sale uuid; v_ref text;
+begin
+  select * into o from web_orders where id = p_order for update;
+  if not found or o.status not in ('cod', 'cod_out') then raise exception 'BAD_STATUS'; end if;
+  if p_method = 'momo' then v_ref := claim_momo_ref(p_reference);
+  elsif p_method is distinct from 'cash' then raise exception 'BAD_PAY';
+  end if;
+
+  v_sale := web_make_sale(o.id, p_method, v_ref, case when p_method = 'momo' then 'manual' end, p_actor);
+  update web_orders set status = 'completed', sale_id = v_sale, paid_at = now() where id = o.id;
+  perform audit(p_actor, 'web_order.cod_paid', 'web_order', p_order::text,
+                jsonb_build_object('method', p_method, 'total', o.total, 'reference', v_ref));
+end $$;
+
 -- Called only after the server has confirmed the payment with Paystack. Safe to call twice
 -- (the customer's return page and the Paystack webhook both do). Returns the order status.
 create or replace function web_mark_paid(p_reference text, p_pesewas bigint)
 returns text language plpgsql set search_path = public as $$
-declare o web_orders%rowtype; v_sale uuid; v_customer uuid; v_retake boolean := false; rec record;
+declare o web_orders%rowtype; v_sale uuid; v_retake boolean := false;
 begin
   select * into o from web_orders where reference = p_reference for update;
   if not found then return null; end if;
@@ -205,24 +275,7 @@ begin
     v_retake := true;
   end if;
 
-  insert into customers (phone, name) values (o.phone, o.customer_name)
-  on conflict (phone) do update set name = coalesce(customers.name, excluded.name)
-  returning id into v_customer;
-
-  -- The sale is for the products only. The delivery fee stays on the order, so the
-  -- till's sales and profit figures are not inflated by rider money.
-  insert into sales (client_ref, status, channel, customer_id, subtotal, discount, total, note, receipt_no, paid_at)
-  values (o.id, 'paid', 'web', v_customer, o.subtotal, 0, o.subtotal, 'Online order W-' || o.number,
-          next_receipt_no(), now())
-  returning id into v_sale;
-
-  insert into sale_items (sale_id, variant_id, product_name, brand, size_label, qty, unit_price, unit_cost)
-  select v_sale, l.variant_id, l.product_name, l.brand, l.size_label, l.qty, l.unit_price, l.unit_cost
-  from web_order_lines l join product_variants v on v.id = l.variant_id
-  where l.order_id = o.id;
-
-  insert into payments (sale_id, method, amount, status, reference, momo_phone, provider_channel, confirmed_at)
-  values (v_sale, 'momo', o.subtotal, 'success', o.reference, o.phone, 'paystack', now());
+  v_sale := web_make_sale(o.id, 'momo', o.reference, 'paystack', null);
 
   if v_retake then perform apply_sale_stock(v_sale); end if;  -- otherwise the bottles are already off
 
@@ -235,7 +288,8 @@ returns void language plpgsql set search_path = public as $$
 begin
   update web_orders set status = p_status
   where id = p_order
-    and ((p_status = 'ready' and status = 'paid') or (p_status = 'completed' and status in ('paid', 'ready')));
+    and ((p_status = 'ready' and status = 'paid') or (p_status = 'completed' and status in ('paid', 'ready'))
+         or (p_status = 'cod_out' and status = 'cod'));
   if not found then raise exception 'BAD_STATUS'; end if;
   perform audit(p_actor, 'web_order.' || p_status, 'web_order', p_order::text, '{}');
 end $$;
@@ -248,7 +302,7 @@ declare o web_orders%rowtype;
 begin
   select * into o from web_orders where id = p_order for update;
   if not found or o.status in ('cancelled', 'expired') then raise exception 'BAD_STATUS'; end if;
-  if o.status = 'pending' then
+  if o.status in ('pending', 'cod', 'cod_out') then
     perform web_release(o.id, 'cancelled');
   else
     if o.sale_id is not null and exists (select 1 from sales where id = o.sale_id and status = 'paid') then

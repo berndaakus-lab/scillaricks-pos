@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 import { useCart } from './cart'
 
-/** While payment is pending: look again every few seconds. Once paid: empty the cart, one time only. */
+/** While payment is pending: look again every few seconds. Once the order is placed: empty the cart, one time only. */
 export function OrderWatch({ token, status }: { token: string; status: string }) {
   const router = useRouter()
   const { ready, clear } = useCart()
@@ -16,7 +16,7 @@ export function OrderWatch({ token, status }: { token: string; status: string })
   }, [status, router])
 
   useEffect(() => {
-    if (!ready || !['paid', 'ready', 'completed'].includes(status)) return
+    if (!ready || !['cod', 'cod_out', 'paid', 'ready', 'completed'].includes(status)) return
     try {
       const key = `sc-done-${token}`
       if (localStorage.getItem(key)) return

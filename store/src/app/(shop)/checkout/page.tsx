@@ -11,7 +11,7 @@ export default async function CheckoutPage() {
   return (
     <div className="mx-auto max-w-5xl px-5 pb-16 pt-8">
       <h1 className="h-page mb-5">Checkout</h1>
-      <CheckoutForm lookup={lineLookup(products)} zones={zones} pickupAt={shop.address} canPay={!!env.paystackKey()} />
+      <CheckoutForm lookup={lineLookup(products)} zones={zones} pickupAt={shop.address} canPay={!!env.paystackKey()} momo={shop.momo} />
     </div>
   )
 }

@@ -17,7 +17,7 @@ export default async function Home() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-end gap-8 px-5 pt-10">
           <div className="flex-[1_1_320px] pb-14">
             <h1 className="font-display text-[clamp(46px,7vw,82px)] font-semibold leading-none">Wear a scent people remember</h1>
-            <p className="mb-7 mt-5 max-w-md text-[17px] text-[#D9D2BF]">Perfumes and attar oils from our shelf to yours. Order online and pay with Mobile Money.</p>
+            <p className="mb-7 mt-5 max-w-md text-[17px] text-[#D9D2BF]">Perfumes and attar oils from our shelf to yours. Order online, then pay with Mobile Money now or on delivery.</p>
             <div className="flex flex-wrap gap-3">
               <Link href="/shop" className="btn-gold min-h-[52px]">Shop all perfumes</Link>
               {oils && <Link href={`/shop?show=${oils.key}`} className="btn min-h-[52px] border border-gold-800 text-gold-200">See attar oils</Link>}
@@ -65,7 +65,7 @@ export default async function Home() {
         <div className="mx-auto max-w-6xl px-5 py-11">
           <h2 className="h-section mb-5">How ordering works</h2>
           <ol className="grid gap-6 sm:grid-cols-3">
-            {[['Add to cart', 'Choose your perfume and size.'], ['Check out', 'Pay with Mobile Money. No account needed.'], ['Receive it', 'We deliver, or keep it ready for pick up.']].map(([t, d], i) => (
+            {[['Add to cart', 'Choose your perfume and size.'], ['Check out', 'Pay now or on delivery. No account needed.'], ['Receive it', 'We deliver, or keep it ready for pick up.']].map(([t, d], i) => (
               <li key={t}><span className="block font-display text-[44px] leading-none text-gold-700">{i + 1}</span><strong>{t}</strong><br />{d}</li>
             ))}
           </ol>

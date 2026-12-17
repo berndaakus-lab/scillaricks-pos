@@ -12,7 +12,7 @@ repository and shares only its database, so products, photos, prices and stock a
 ## Set up (once)
 
 1. **Database.** In the Supabase SQL editor of the POS project, run `supabase/web_store.sql`.
-   It only adds `web_*` tables and functions.
+   It only adds `web_*` tables and functions. Run it again after an update that changes it.
 2. **Vercel.** Add a second project from this same repository, with **Root Directory = `store`**.
 3. **Environment variables** (see `.env.example`): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`
    (same as the POS), `PAYSTACK_SECRET_KEY`, `SITE_URL`, `SESSION_SECRET` (new, not the POS one).
@@ -21,6 +21,8 @@ repository and shares only its database, so products, photos, prices and stock a
    `https://scillaricksperfumery.com/api/paystack/webhook`. Test with `sk_test_…` first, then switch
    to the live key.
 6. Open `/manage` and add your delivery areas and fees.
+7. On the till, under Settings, check the Mobile Money number and name: pay-on-delivery
+   customers see them.
 
 ## Run it on your computer
 
@@ -31,6 +33,10 @@ repository and shares only its database, so products, photos, prices and stock a
 
 ## How stock and money work
 
+- **Pay on delivery** (delivered orders only): the stock stays off until you press "I received …"
+  on `/manage` (the sale then appears on the till) or cancel the order. Such orders never expire,
+  so call the customer before sending, and cancel the ones that are not real. Without a Paystack
+  key, this is the only way to order.
 - Starting a payment takes the bottles off the shared stock. Unpaid after 20 minutes, they go back.
 - A paid order appears on the till under Sales as a Mobile Money sale (channel `web`). The sale
   holds the products only; the delivery fee is kept on the online order.

@@ -2,11 +2,12 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { useCart } from './cart'
+import { MomoDetails } from './momo'
 import { Niche } from './niche'
 import { placeOrder } from '../app/(shop)/checkout/actions'
 import { ghs } from '../lib/format'
 import type { LineInfo } from '../lib/catalog'
-import type { Zone } from '../lib/shop'
+import type { Momo, Zone } from '../lib/shop'
 
 /** Cart lines joined with today's names and prices. Sizes that are gone are reported separately. */
 function useLines(lookup: Record<string, LineInfo>) {
@@ -68,8 +69,8 @@ export function CartView({ lookup }: { lookup: Record<string, LineInfo> }) {
   )
 }
 
-export function CheckoutForm({ lookup, zones, pickupAt, canPay }: {
-  lookup: Record<string, LineInfo>; zones: Zone[]; pickupAt: string | null; canPay: boolean
+export function CheckoutForm({ lookup, zones, pickupAt, canPay, momo }: {
+  lookup: Record<string, LineInfo>; zones: Zone[]; pickupAt: string | null; canPay: boolean; momo: Momo | null
 }) {
   const { cart, lines, gone, subtotal } = useLines(lookup)
   const [state, action, busy] = useActionState(placeOrder, { error: null })
@@ -78,6 +79,10 @@ export function CheckoutForm({ lookup, zones, pickupAt, canPay }: {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [address, setAddress] = useState('')
+  const [choice, setChoice] = useState<'online' | 'delivery'>(canPay ? 'online' : 'delivery')
+  // Pay on delivery only goes with delivery; picking up is paid online.
+  const pay = mode === 'delivery' ? choice : 'online'
+  const payable = pay === 'delivery' || canPay
   const fee = mode === 'delivery' ? zones.find(z => z.id === zoneId)?.fee ?? 0 : 0
 
   if (!cart.ready) return <p>Loading your cart…</p>
@@ -126,6 +131,26 @@ export function CheckoutForm({ lookup, zones, pickupAt, canPay }: {
             </>
           )}
         </fieldset>
+
+        <fieldset className="flex flex-col gap-3">
+          <legend className="h-section mb-3">How will you pay?</legend>
+          <input type="hidden" name="pay" value={pay} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            {canPay && (
+              <label className={option}>
+                <input type="radio" className="sr-only" name="choice" checked={pay === 'online'} onChange={() => setChoice('online')} />
+                <b>Pay now</b><br /><span className="text-[13px]">Mobile Money, on Paystack&apos;s secure page</span>
+              </label>
+            )}
+            {mode === 'delivery' && (
+              <label className={option}>
+                <input type="radio" className="sr-only" name="choice" checked={pay === 'delivery'} onChange={() => setChoice('delivery')} />
+                <b>Pay on delivery</b><br /><span className="text-[13px]">{momo ? 'Mobile Money or cash, when it arrives' : 'Cash, when it arrives'}</span>
+              </label>
+            )}
+          </div>
+          {pay === 'delivery' && momo && <MomoDetails momo={momo} amount={subtotal + fee} />}
+        </fieldset>
       </div>
 
       <div className="panel w-full lg:w-96">
@@ -138,11 +163,12 @@ export function CheckoutForm({ lookup, zones, pickupAt, canPay }: {
         <div className="flex justify-between border-t border-line pt-3 text-[22px] font-bold"><span>Total</span><span>{ghs(subtotal + fee)}</span></div>
         {gone.length > 0 && <p role="alert" className="mt-3 font-semibold text-bad">Something in your cart has sold out. <Link href="/cart" className="underline">Fix your cart</Link></p>}
         {state.error && <p role="alert" className="mt-3 font-semibold text-bad">{state.error}</p>}
-        {!canPay && <p role="alert" className="mt-3 font-semibold text-bad">Online payment is not switched on yet.</p>}
-        <button className="btn-pay mt-4 min-h-[54px] w-full" disabled={busy || !canPay || gone.length > 0 || lines.length === 0}>
-          {busy ? 'Opening payment…' : `Pay ${ghs(subtotal + fee)} with Mobile Money`}
+        {!payable && <p role="alert" className="mt-3 font-semibold text-bad">Online payment is not switched on yet{zones.length > 0 && '. Choose delivery to pay when it arrives'}.</p>}
+        <button className="btn-pay mt-4 min-h-[54px] w-full" disabled={busy || !payable || gone.length > 0 || lines.length === 0}>
+          {busy ? (pay === 'online' ? 'Opening payment…' : 'Placing your order…')
+            : pay === 'online' ? `Pay ${ghs(subtotal + fee)} with Mobile Money` : `Place order, pay ${ghs(subtotal + fee)} on delivery`}
         </button>
-        <p className="mt-2 text-center text-[13px] text-ink-500">You pay on Paystack&apos;s secure page (MTN, Telecel or AT), then come back here.</p>
+        <p className="mt-2 text-center text-[13px] text-ink-500">{pay === 'online' ? 'You pay on Paystack’s secure page (MTN, Telecel or AT), then come back here.' : 'You pay nothing now. We may call to confirm before we send it.'}</p>
       </div>
     </form>
   )

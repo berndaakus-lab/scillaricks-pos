@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { MomoDetails } from '../../../../components/momo'
 import { OrderWatch } from '../../../../components/order-watch'
 import { rpc } from '../../../../lib/db'
 import { ghs, whatsapp } from '../../../../lib/format'
@@ -28,17 +29,27 @@ export default async function OrderPage({ params }: { params: Promise<{ token: s
   const shop = await getShop()
   const o = order
   const title = {
-    pending: 'Waiting for your payment', paid: 'Thank you, your order is paid', ready: o.fulfilment === 'pickup' ? 'Your order is ready to pick up' : 'Your order is on the way',
+    pending: 'Waiting for your payment', cod: 'Thank you, we have your order', cod_out: 'Your order is on the way', paid: 'Thank you, your order is paid', ready: o.fulfilment === 'pickup' ? 'Your order is ready to pick up' : 'Your order is on the way',
     completed: 'Order completed', cancelled: 'This order was cancelled', expired: 'This order was not paid in time', problem: 'We need to talk to you about this order',
   }[o.status]
-  const steps = ['Order received', 'Payment confirmed', o.fulfilment === 'pickup' ? 'Ready for pick up' : 'On the way to you', 'Completed']
-  const reached = { pending: 0, paid: 1, ready: 2, completed: 3 }[o.status as 'pending'] as number | undefined
+  const onDelivery = o.pay_method === 'delivery'
+  const steps = onDelivery
+    ? ['Order received', 'On the way to you', 'Delivered and paid']
+    : ['Order received', 'Payment confirmed', o.fulfilment === 'pickup' ? 'Ready for pick up' : 'On the way to you', 'Completed']
+  const reached = ({ pending: 0, cod: 0, cod_out: 1, paid: 1, ready: 2, completed: onDelivery ? 2 : 3 } as Partial<Record<typeof o.status, number>>)[o.status]
+  const owes = o.status === 'cod' || o.status === 'cod_out'
 
   return (
     <div className="mx-auto max-w-xl px-5 pb-16 pt-12 text-center">
       <OrderWatch token={o.token} status={o.status} />
       <h1 className="h-page">{title}</h1>
       <p className="mt-2">Order W-{o.number}, total <strong>{ghs(o.total)}</strong></p>
+      {owes && (
+        <div className="mt-4">
+          <p className="mb-3 text-ink-500">Pay when it arrives{shop.momo ? ', by Mobile Money or in cash' : ' in cash'}.</p>
+          {shop.momo && <MomoDetails momo={shop.momo} amount={o.total} reference={`W-${o.number}`} />}
+        </div>
+      )}
       {o.status === 'pending' && (
         <>
           <p className="mt-2 text-ink-500">Approve the prompt on your phone. This page updates by itself.</p>
