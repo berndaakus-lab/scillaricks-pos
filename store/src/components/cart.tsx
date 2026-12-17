@@ -1,5 +1,6 @@
 'use client'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 
 /** Only size ids and quantities are kept on the phone. Names and prices always come from the server. */
@@ -11,7 +12,7 @@ type Cart = {
   add: (id: string, qty?: number, name?: string) => void
   setQty: (id: string, qty: number) => void
   clear: () => void
-  added: string | null
+  added: { name: string } | null   // a new object on every add, so the same perfume announces again
 }
 
 const KEY = 'sc-cart'
@@ -21,7 +22,7 @@ const Ctx = createContext<Cart | null>(null)
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([])
   const [ready, setReady] = useState(false)
-  const [added, setAdded] = useState<string | null>(null)
+  const [added, setAdded] = useState<{ name: string } | null>(null)
 
   useEffect(() => {
     const read = () => {
@@ -50,7 +51,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             ? prev.map(l => l.id === id ? { id, qty: Math.min(MAX, l.qty + qty) } : l)
             : [...prev, { id, qty: Math.min(MAX, qty) }])
         })
-        if (name) setAdded(name)
+        if (name) setAdded({ name })
       },
       setQty: (id, qty) => setLines(prev => save(qty < 1 ? prev.filter(l => l.id !== id) : prev.map(l => l.id === id ? { id, qty: Math.min(MAX, qty) } : l))),
       clear: () => { setAdded(null); setLines(save([])) },
@@ -77,13 +78,33 @@ export function CartButton() {
   )
 }
 
-export function AddedNotice() {
-  const { added } = useCart()
-  if (!added) return null
+/**
+ * Stays at the bottom of the screen while there is something in the cart, so an "Add to cart"
+ * is seen wherever the visitor has scrolled to, and checking out is one tap away.
+ */
+export function CartBar() {
+  const { lines, added } = useCart()
+  const path = usePathname()
+  const [fresh, setFresh] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!added) return
+    setFresh(added.name)
+    const timer = setTimeout(() => setFresh(null), 4000)
+    return () => clearTimeout(timer)
+  }, [added])
+
+  const count = lines.reduce((n, l) => n + l.qty, 0)
+  if (count === 0 || path === '/cart' || path === '/checkout' || path.startsWith('/order/')) return null
+
   return (
-    <div role="status" className="flex flex-wrap items-center justify-center gap-3 bg-ok px-5 py-2 text-ivory">
-      <span>{added} is in your cart.</span>
-      <Link href="/cart" className="inline-flex min-h-[44px] items-center rounded-full bg-ivory px-4 font-bold text-ok">View cart and pay</Link>
+    <div className={`rise sticky bottom-0 z-20 border-t-2 px-4 py-3 text-ivory shadow-[0_-8px_24px_rgba(0,0,0,.25)] ${fresh ? 'border-ivory bg-ok' : 'border-gold bg-ink-950'}`}>
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+        <p role="status" className="line-clamp-2 min-w-0 font-semibold">
+          {fresh ? `✓ ${fresh} added to your cart` : `${count} ${count === 1 ? 'item' : 'items'} in your cart`}
+        </p>
+        <Link href="/cart" className="btn-gold shrink-0">View cart ({count})</Link>
+      </div>
     </div>
   )
 }

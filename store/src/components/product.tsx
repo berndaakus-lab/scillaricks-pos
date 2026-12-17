@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useCart } from './cart'
 import { Niche } from './niche'
 import { ghs } from '../lib/format'
@@ -11,6 +11,24 @@ const stockOf = (s: Size) =>
   s.soldOut ? { text: 'Sold out', cls: 'text-ink-500' }
     : s.left ? { text: `Only ${s.left} left`, cls: 'text-warn' }
       : { text: 'In stock', cls: 'text-ok' }
+
+/** Turns green and says "Added" for a moment, right under the finger that tapped it. */
+function AddButton({ onAdd, className = '', disabled, children }: {
+  onAdd: () => void; className?: string; disabled?: boolean; children: React.ReactNode
+}) {
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    if (!done) return
+    const timer = setTimeout(() => setDone(false), 1500)
+    return () => clearTimeout(timer)
+  }, [done])
+
+  return (
+    <button disabled={disabled} className={`${done ? 'btn-pay' : 'btn-dark'} active:scale-95 ${className}`} onClick={() => { onAdd(); setDone(true) }}>
+      {done ? '✓ Added' : children}
+    </button>
+  )
+}
 
 export function ProductCard({ p, eager }: { p: Product; eager?: boolean }) {
   const { add } = useCart()
@@ -29,7 +47,7 @@ export function ProductCard({ p, eager }: { p: Product; eager?: boolean }) {
       </Link>
       {p.soldOut ? <button disabled className="btn-outline">Sold out</button>
         : p.sizes.length > 1 ? <Link href={p.href} className="btn-dark">Choose size</Link>
-          : <button className="btn-dark" onClick={() => add(first.id, 1, p.name)}>Add to cart</button>}
+          : <AddButton onAdd={() => add(first.id, 1, p.name)}>Add to cart</AddButton>}
     </div>
   )
 }
@@ -70,9 +88,9 @@ export function BuyBox({ p }: { p: Product }) {
           <span className="w-7 text-center font-bold">{qty}</span>
           <button aria-label="One more" className="h-[50px] w-12 text-xl" onClick={() => setQty(q => Math.min(10, q + 1))}>+</button>
         </div>
-        <button className="btn-dark min-h-[52px] flex-1" disabled={size.soldOut} onClick={() => add(size.id, qty, p.name)}>
+        <AddButton key={size.id} className="min-h-[52px] flex-1" disabled={size.soldOut} onAdd={() => add(size.id, qty, p.name)}>
           {size.soldOut ? 'Sold out' : 'Add to cart'}
-        </button>
+        </AddButton>
       </div>
       {!size.soldOut && (
         <button className="btn-gold mt-3 min-h-[52px] w-full" onClick={() => { add(size.id, qty); router.push('/checkout') }}>Buy now</button>

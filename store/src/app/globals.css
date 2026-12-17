@@ -7,6 +7,12 @@
   :focus-visible { @apply outline-none ring-2 ring-gold ring-offset-2 ring-offset-paper; }
 }
 
+/* The cart bar slides up when it first appears. */
+@media (prefers-reduced-motion: no-preference) {
+  .rise { animation: rise .25s ease-out; }
+  @keyframes rise { from { transform: translateY(100%); } }
+}
+
 @layer components {
   .btn { @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-6 text-[15px] font-bold transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50; }
   .btn-dark    { @apply btn bg-ink text-ivory; }

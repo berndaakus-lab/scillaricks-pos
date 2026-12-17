@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { AddedNotice, CartButton, CartProvider } from '../../components/cart'
+import { CartBar, CartButton, CartProvider } from '../../components/cart'
 import { getProducts, groupsOf } from '../../lib/catalog'
 import { getShopState } from '../../lib/open'
 import { getShop } from '../../lib/shop'
@@ -32,8 +32,8 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
             </nav>
           </div>
         </header>
-        <AddedNotice />
         <main className="flex-1">{children}</main>
+        {state.visible && <CartBar />}
         <footer className="bg-ink-950 text-[#D9D2BF]">
           <div className="mx-auto grid max-w-6xl gap-7 px-5 py-10 sm:grid-cols-2">
             <div>
